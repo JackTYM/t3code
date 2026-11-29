@@ -4581,8 +4581,12 @@ describe("orchestration v2 provider switching", () => {
       { background: false, queued: false, sharedHistory: false },
     ],
     [
-      "switches anyway and ends the previous instance's background work",
+      "keeps a busy previous session running when a hand-off starts",
       { background: true, queued: false, sharedHistory: false },
+    ],
+    [
+      "refuses an account switch while the replaced session still runs background work",
+      { background: true, queued: false, sharedHistory: true },
     ],
     [
       "keeps a busy previous session running when a queued hand-off starts",
@@ -4756,10 +4760,42 @@ describe("orchestration v2 provider switching", () => {
         );
         assert.equal(firstSession?.status, "ready");
 
+        if (background && !sharedHistory) {
+          yield* send(2, secondSelection);
+          yield* worker.drain();
+          const afterHandoff = yield* waitForIdle(handoffThreadId);
+          assert.deepEqual(
+            afterHandoff.runs.map((run) => [run.providerInstanceId, run.status]),
+            [
+              [CLAUDE_MODEL_SELECTION.instanceId, "completed"],
+              [secondSelection.instanceId, "completed"],
+            ],
+          );
+          // Detaching would end the background agents, so the busy session must stay up.
+          assert.deepEqual(yield* Ref.get(closedSessions), []);
+          assert.equal(
+            afterHandoff.providerSessions.find((session) => session.id === firstSession!.id)
+              ?.status,
+            "ready",
+          );
+          return;
+        }
+
         if (background) {
           // Native subagents live only in the adapter's roster, so the projection's
           // pendingBackgroundTasks stays empty while the probe still reports work.
           assert.deepEqual(afterFirst.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
+          const refused = yield* send(2, secondSelection, ":refused").pipe(Effect.flip);
+          assert.include(String(refused.cause), "still running background agents or commands");
+          const unchanged = yield* orchestrator.getThreadProjection(handoffThreadId);
+          assert.lengthOf(unchanged.runs, 1);
+          assert.deepEqual(yield* Ref.get(closedSessions), []);
+          assert.equal(unchanged.thread.providerInstanceId, CLAUDE_MODEL_SELECTION.instanceId);
+          assert.deepEqual(
+            unchanged.providerSessions.map((session) => [session.id, session.status]),
+            [[firstSession!.id, "ready"]],
+          );
+          return;
         }
 
         yield* send(2, secondSelection);
@@ -4780,8 +4816,7 @@ describe("orchestration v2 provider switching", () => {
           projection.providerSessions.map((session) => session.providerInstanceId),
           [secondSelection.instanceId],
         );
-        // The detached event alone hides the session; the runtime must also close, even
-        // when it still reports background work: the user's switch wins.
+        // The detached event alone hides the session; the runtime must also close.
         assert.deepEqual(yield* Ref.get(closedSessions), [firstSession!.id]);
       }).pipe(
         Effect.provide(

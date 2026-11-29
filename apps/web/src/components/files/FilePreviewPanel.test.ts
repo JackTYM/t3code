@@ -627,6 +627,9 @@ Third}`;
       [{ kernelspec }, "python"],
       [{ language_info: { name: "" }, kernelspec }, "python"],
       [{ language_info: { name: "python" }, kernelspec: { language: "r" } }, "python"],
+      [{ kernelspec: { name: "Python3" } }, "python"],
+      [{ kernelspec: { name: { toString: null } } }, "text"],
+      [{ language_info: { name: { toString: null } }, kernelspec: { language: "r" } }, "r"],
     ] as const) {
       expect(
         openNotebook(bytes(JSON.stringify({ nbformat: 4, metadata, cells: [] }))),
@@ -720,7 +723,7 @@ Third}`;
     ).toThrow(expect.objectContaining({ code: "notebook-unsupported" }));
   });
 
-  it("removes saved terminal cursor and erase sequences from notebook output", () => {
+  it("applies saved line erases only to notebook stream output", () => {
     const result = openNotebook(
       bytes(
         JSON.stringify({
@@ -734,14 +737,15 @@ Third}`;
                   output_type: "stream",
                   name: "stderr",
                   text: [
-                    "\u001b[?25lepoch 1\u001b[K\n",
+                    "\u001b[?25lepoch 10\repoch 1\u001b[K\n",
                     "\u001b[Aepoch 2\u001b[",
                     "2K\u001b[?25h\n",
+                    "abcde\rX\u001b[1K\n",
                   ],
                 },
                 {
                   output_type: "execute_result",
-                  data: { "text/plain": "\u001b[1Gready\u001b[0K" },
+                  data: { "text/plain": "\u001b[1Gready\u001b[2K" },
                 },
               ],
             },
@@ -751,9 +755,86 @@ Third}`;
     );
     if (result.type !== "notebook") throw new Error("Expected notebook");
     expect(result.cells[0]!.outputs).toEqual([
-      { kind: "text", text: "epoch 1\nepoch 2\n" },
+      { kind: "text", text: "epoch 1\n\n  cde\n" },
       { kind: "text", text: "ready" },
     ]);
+  });
+
+  it("counts a run of saved stream records as one notebook output", () => {
+    // nbclient (papermill, nbconvert --execute) saves each kernel flush as its own record.
+    const records = Array.from({ length: 150 }, (_, index) => ({
+      output_type: "stream",
+      name: "stdout",
+      text: `step ${index}\n`,
+    }));
+    const notebook = (outputs: unknown[]) =>
+      bytes(JSON.stringify({ nbformat: 4, cells: [{ cell_type: "code", source: "", outputs }] }));
+    const result = openNotebook(notebook(records));
+    if (result.type !== "notebook") throw new Error("Expected notebook");
+    expect(result.cells[0]!.outputs).toEqual([
+      { kind: "text", text: records.map((record) => record.text).join("") },
+    ]);
+    const results = Array.from({ length: 101 }, () => ({
+      output_type: "display_data",
+      data: { "text/plain": "x" },
+    }));
+    expect(() => openNotebook(notebook(results))).toThrow(
+      expect.objectContaining({ code: "notebook-too-many-outputs" }),
+    );
+  });
+
+  it("keeps ODS column addresses after a hidden run wider than 1,024 columns", async () => {
+    const archive = new JSZip().file(
+      "content.xml",
+      '<office:document><table:table><table:table-column table:number-columns-repeated="1025" table:visibility="collapse"/><table:table-column/><table:table-row><table:table-cell table:number-columns-repeated="1025"/><table:table-cell office:string-value="In stock"/></table:table-row></table:table></office:document>',
+    );
+    const result = await openDocument(archive, "ods");
+    if (result.type !== "ods") throw new Error("Expected workbook");
+    expect(result.sheets[0]!.rows).toEqual([["In stock"]]);
+    expect(result.sheets[0]!.columnIndexes?.[0]).toBe(1025);
+  });
+
+  it.each([
+    {
+      name: "a populated hidden run",
+      count: 1025,
+      cells:
+        '<table:table-cell table:number-columns-repeated="1025" office:string-value="Hidden"/>',
+    },
+    {
+      name: "an oversized hidden cell",
+      count: 1101,
+      cells: `<table:table-cell table:number-columns-repeated="1100"/><table:table-cell office:string-value="${"x".repeat(10001)}"/>`,
+    },
+  ])("excludes $name from ODS preview limits", async ({ count, cells }) => {
+    const archive = new JSZip().file(
+      "content.xml",
+      `<office:document><table:table><table:table-column table:number-columns-repeated="${count}" table:visibility="collapse"/><table:table-row>${cells}<table:table-cell office:string-value="Visible"/></table:table-row></table:table></office:document>`,
+    );
+    const result = await openDocument(archive, "ods");
+    if (result.type !== "ods") throw new Error("Expected workbook");
+    expect(result.sheets[0]).toMatchObject({ rows: [["Visible"]], truncated: false });
+  });
+
+  it.each([
+    {
+      name: "column declarations",
+      columns: `<table:table-column table:number-columns-repeated="${Number.MAX_SAFE_INTEGER}" table:visibility="collapse"/><table:table-column/>`,
+      cells: "",
+    },
+    {
+      name: "row cells",
+      columns: "",
+      cells: `<table:table-cell table:number-columns-repeated="${Number.MAX_SAFE_INTEGER}"/>`,
+    },
+  ])("rejects overflowing ODS $name", async ({ columns, cells }) => {
+    const archive = new JSZip().file(
+      "content.xml",
+      `<office:document><table:table>${columns}<table:table-row>${cells}<table:table-cell office:string-value="Visible"/></table:table-row></table:table></office:document>`,
+    );
+    await expect(openDocument(archive, "ods")).rejects.toMatchObject({
+      code: "repeated-content-invalid",
+    });
   });
 
   it("bounds repeated OpenDocument spreadsheet cells and keeps sheet names and values", async () => {
@@ -864,6 +945,31 @@ Third}`;
       if (gap === 2) expect(result.sheets[0]!.rows[3]).toEqual(["", "", "Last"]);
     },
   );
+
+  it("hides ODS rows and columns that Calc hides or filters out", async () => {
+    const archive = new JSZip().file(
+      "content.xml",
+      '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Staff">' +
+        '<table:table-column/><table:table-column table:visibility="collapse"/><table:table-column table:number-columns-repeated="2"/>' +
+        "<table:table-row><table:table-cell><text:p>Name</text:p></table:table-cell><table:table-cell><text:p>Salary</text:p></table:table-cell><table:table-cell><text:p>Team</text:p></table:table-cell></table:table-row>" +
+        "<table:table-row><table:table-cell><text:p>Ada</text:p></table:table-cell><table:table-cell><text:p>900</text:p></table:table-cell><table:table-cell><text:p>North</text:p></table:table-cell></table:table-row>" +
+        '<table:table-row table:visibility="collapse"><table:table-cell><text:p>Draft</text:p></table:table-cell></table:table-row>' +
+        '<table:table-row table:visibility="filter"><table:table-cell><text:p>Bob</text:p></table:table-cell><table:table-cell><text:p>800</text:p></table:table-cell><table:table-cell><text:p>South</text:p></table:table-cell></table:table-row>' +
+        "<table:table-row><table:table-cell><text:p>Cy</text:p></table:table-cell><table:table-cell><text:p>700</text:p></table:table-cell><table:table-cell><text:p>East</text:p></table:table-cell></table:table-row>" +
+        "</table:table></office:spreadsheet></office:body></office:document-content>",
+    );
+    const result = await openDocument(archive, "ods");
+    if (result.type !== "ods") throw new Error("Expected workbook");
+    const sheet = result.sheets[0]!;
+    expect(sheet.rows).toEqual([
+      ["Name", "Team"],
+      ["Ada", "North"],
+      ["Cy", "East"],
+    ]);
+    // Labels keep Calc's addresses: Team stays in column C, Cy in row 5.
+    expect(sheet.columnIndexes?.slice(0, 2)).toEqual([0, 2]);
+    expect(sheet.rowIndexes).toEqual([0, 1, 4]);
+  });
 
   it("hides ODS sheets whose table style sets table:display to false", async () => {
     const ns =
@@ -1008,6 +1114,35 @@ Third}`;
     );
   });
 
+  it("omits ODT text hidden by paragraph styles", async () => {
+    const xml = [
+      '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">',
+      '<office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:text-properties text:display="none"/></style:style>',
+      '<style:style style:name="P2" style:family="paragraph" style:parent-style-name="Retired"/>',
+      '<style:style style:name="Shown" style:family="text"><style:text-properties text:display="true"/></style:style></office:automatic-styles>',
+      "<office:body><office:text>",
+      '<text:p text:style-name="P1">Use the obsolete west entrance.</text:p>',
+      '<text:h text:outline-level="2" text:style-name="Retired">Retired section</text:h>',
+      '<text:p text:style-name="P2">Draft <text:span text:style-name="Shown">North entrance</text:span> only.</text:p>',
+      '<text:p text:style-name="TextOnly">Paragraph ignores text family.</text:p>',
+      "<text:p>Keep this.</text:p>",
+      "</office:text></office:body></office:document-content>",
+    ].join("");
+    const styles =
+      '<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:styles>' +
+      '<style:style style:name="Retired" style:family="paragraph"><style:text-properties text:display="none"/></style:style>' +
+      '<style:style style:name="TextOnly" style:family="text"><style:text-properties text:display="none"/></style:style>' +
+      "</office:styles></office:document-styles>";
+    const result = await openDocument(
+      new JSZip().file("content.xml", xml).file("styles.xml", styles),
+      "odt",
+    );
+    if (result.type !== "document") throw new Error("Expected document");
+    expect(result.pages[0]!.html).toBe(
+      "<p><span>North entrance</span></p><p>Paragraph ignores text family.</p><p>Keep this.</p>",
+    );
+  });
+
   it("maps ODT heading outline levels to HTML heading tags", async () => {
     const xml =
       '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:h text:outline-level="1">1</text:h><text:h text:outline-level="2">2</text:h><text:h text:outline-level="3">3</text:h><text:h text:outline-level="6">6</text:h><text:h text:outline-level="10">10</text:h><text:h text:outline-level="0">0</text:h><text:h text:outline-level="1.5">1.5</text:h><text:h text:outline-level="abc">abc</text:h><text:h>none</text:h></office:text></office:body></office:document-content>';
@@ -1124,6 +1259,21 @@ Third}`;
       archive.file("content.xml", source);
       await expect(openDocument(archive, kind)).rejects.toMatchObject({ code: "xml-invalid" });
     }
+  });
+
+  it("leaves ODP objects hidden on screen out of slides", async () => {
+    const archive = new JSZip().file(
+      "content.xml",
+      '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:drawooo="http://openoffice.org/2010/draw"><office:body><office:presentation><draw:page>' +
+        '<draw:custom-shape draw:name="Visible"><text:p>Visible slide text</text:p></draw:custom-shape>' +
+        '<draw:custom-shape draw:name="Draft" drawooo:display="none"><text:p>Unshown slide draft</text:p></draw:custom-shape>' +
+        '<draw:frame drawooo:display="printer"><draw:text-box><text:p>Printer-only text</text:p></draw:text-box></draw:frame>' +
+        '<draw:frame drawooo:display="screen"><draw:text-box><text:p>Screen-only text</text:p></draw:text-box></draw:frame>' +
+        "</draw:page></office:presentation></office:body></office:document-content>",
+    );
+    const result = await openDocument(archive, "odp");
+    if (result.type !== "document") throw new Error("Expected document");
+    expect(result.pages[0]!.html).toBe("<p>Visible slide text</p><p>Screen-only text</p>");
   });
 
   it("counts ODT footnote marks against the preview size limit", async () => {

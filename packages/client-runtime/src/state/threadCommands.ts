@@ -49,6 +49,7 @@ import {
   revertThreadCheckpoint,
   setThreadInteractionMode,
   setThreadRuntimeMode,
+  setThreadToolOverrides,
   pinThread,
   reorderPinnedThread,
   reorderActiveThread,
@@ -409,6 +410,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     setInteractionMode: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-interaction-mode",
       execute: setThreadInteractionMode,
+      scheduler,
+      concurrency,
+    }),
+    setToolOverrides: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-tool-overrides",
+      execute: setThreadToolOverrides,
       scheduler,
       concurrency,
     }),
