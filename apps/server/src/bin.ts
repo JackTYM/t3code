@@ -5,6 +5,14 @@ import * as NodeURL from "node:url";
 
 import { isEntrypoint } from "./entrypoint.ts";
 
+// Without a pending timer the Windows packaged server stays silent after its migrations and never
+// listens (found merging upstream on 2026-11-30); an unreferenced tick keeps the loop turning.
+// oxlint-disable-next-line t3code/no-global-process-runtime -- runs before any Effect runtime exists
+if (process.platform === "win32") {
+  // @effect-diagnostics-next-line globalTimers:off
+  setInterval(() => {}, 1000).unref();
+}
+
 // Loads the CLI outside the launcher's module graph. Packaged builds embed it as a raw asset.
 async function loadCliMain(): Promise<typeof import("./binMain.ts")> {
   if (!NodeSea.isSea()) return import("./binMain.ts");
