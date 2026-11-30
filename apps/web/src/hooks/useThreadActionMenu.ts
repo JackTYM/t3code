@@ -32,6 +32,8 @@ import { copyThreadReference } from "../lib/copyThreadReference";
 import { m } from "../i18n/messages";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { deriveHasLiveSession } from "../session-logic";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope } from "../state/session";
@@ -163,6 +165,8 @@ export function useThreadActionMenu(input: {
       supports,
       snoozePresets,
       canShareWithGuest,
+      canContinueElsewhere:
+        threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
       grouping: threadGroupingMenuState(thread),
     });
@@ -295,6 +299,9 @@ export function useThreadActionMenu(input: {
               input: { threadId: threadRef.threadId },
             }),
           );
+          return;
+        case "continue-elsewhere":
+          openThreadHandoffDialog(threadRef);
           return;
         case "share-guest":
           openGuestShareDialog(threadRef);

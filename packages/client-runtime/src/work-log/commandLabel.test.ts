@@ -40,6 +40,17 @@ describe("commandProgramName", () => {
     expect(commandProgramName(command)).toBe(program);
   });
 
+  it.each([
+    ["bash -c 'env X=one\u00a0two printf ok'", "printf"],
+    ["bash -c 'env X=one\u00a0#two printf ok'", "printf"],
+    ["bash -c './my\u00a0tool --flag'", "my\u00a0tool"],
+    ["fish -c 'env X=one \u00a0printf ok'", "printf"],
+    ["bash -c 'pwsh -Command env\u00a0X=one printf ok'", "printf"],
+    ['powershell -Command "git\u00a0status"', "git"],
+  ])("splits words only where the shell does: %j", (command, program) => {
+    expect(commandProgramName(command)).toBe(program);
+  });
+
   it.each(["zsh -lc", "bash -c --", "zsh -lc 'git status", "zsh -lc 'env'"])(
     "falls back for missing or malformed scripts: %s",
     (command) => {
@@ -221,6 +232,18 @@ describe("commandProgramName", () => {
 });
 
 describe("commandDisplayText with shell option terminators", () => {
+  it.each([
+    ["sh -co errexit 'git status'", "git", "git status"],
+    ["bash -cO extglob 'pytest'", "pytest", "pytest"],
+    ["bash -oOc pipefail extglob -- 'printf ok'", "printf", "printf ok"],
+    ["bash -co pipefail -c 'printf ok'", "printf", "printf ok"],
+    ["zsh -bc '-tool'", "-tool", "-tool"],
+    ["zsh +bc 'git status'", "git", "git status"],
+  ])("unwraps -c bundled with other shell options: %s", (input, program, script) => {
+    expect.soft(commandProgramName(input)).toBe(program);
+    expect.soft(commandDisplayText(input)).toBe(script);
+  });
+
   it.each([
     ['bash -lc -- "printf ok"', "printf ok"],
     ['bash -eo pipefail -c "printf ok"', "printf ok"],
