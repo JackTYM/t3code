@@ -2136,7 +2136,7 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
 
-    const cwd = resolveProjectPathForDispatch(rawCwd, input.currentProjectCwd);
+    const cwd = resolveProjectPathForDispatch(rawCwd, input.currentProjectCwd, input.platform);
     if (cwd.length === 0) return;
 
     const existing = findProjectByPath(
@@ -2458,6 +2458,7 @@ function OpenCommandPaletteDialog(props: {
     const destinationPath = resolveProjectPathForDispatch(
       rawDestination,
       currentProjectCwdForBrowse,
+      browseEnvironmentPlatform,
     );
     if (destinationPath.length === 0) {
       return;
@@ -2814,7 +2815,11 @@ function OpenCommandPaletteDialog(props: {
       ? (browseResult?.parentPath ?? trimmedQuery)
       : browseDirectoryPath || trimmedQuery;
 
-    const resolvedPath = resolveProjectPathForDispatch(initialPath, currentProjectCwdForBrowse);
+    const resolvedPath = resolveProjectPathForDispatch(
+      initialPath,
+      currentProjectCwdForBrowse,
+      browseEnvironmentPlatform,
+    );
     return resolvedPath.length > 0 ? resolvedPath : undefined;
   })();
 

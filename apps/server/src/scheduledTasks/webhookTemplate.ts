@@ -57,10 +57,13 @@ export function frameUntrustedText(tag: string, text: string): string {
   return `<${tag}>${text.replace(MENTION, "$&\u2060")}</${tag}>`;
 }
 
+// The string constructor drops one leading "?", which in bare query or form text is data.
+const parseParams = (text: string) => new URLSearchParams(`?${text}`);
+
 function parseBody(request: WebhookRequest): unknown {
-  const contentType = (request.headers["content-type"] ?? "").toLowerCase();
-  if (contentType.includes("application/x-www-form-urlencoded")) {
-    return Object.fromEntries(new URLSearchParams(request.bodyText));
+  const mediaType = (request.headers["content-type"] ?? "").split(";", 1)[0]!.trim().toLowerCase();
+  if (mediaType === "application/x-www-form-urlencoded") {
+    return Object.fromEntries(parseParams(request.bodyText));
   }
   // Senders mislabel content types; accept any parseable JSON body.
   try {
@@ -71,6 +74,11 @@ function parseBody(request: WebhookRequest): unknown {
 }
 
 const WILDCARD = /^(.*)\[\]$/;
+
+/** Whether the resolver fans `expression` out over an array, so it may return a list. */
+export function hasWebhookWildcard(expression: string): boolean {
+  return expression.split(".").some((segment) => WILDCARD.test(segment));
+}
 
 /**
  * Walks `segments` from `root`; a `[]` segment applies the rest of the path to
@@ -142,9 +150,9 @@ export function webhookExpressionResolver(
       }
       case "query": {
         if (segments.length === 0) {
-          return Object.fromEntries(new URLSearchParams(redactQuery(request.query)));
+          return Object.fromEntries(parseParams(redactQuery(request.query)));
         }
-        return new URLSearchParams(request.query).get(segments.join(".")) ?? undefined;
+        return parseParams(request.query).get(segments.join(".")) ?? undefined;
       }
       default:
         return undefined;
