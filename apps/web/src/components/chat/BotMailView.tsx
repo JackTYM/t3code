@@ -14,7 +14,7 @@ import {
   type EnvironmentId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import { CheckIcon, CopyIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -81,17 +81,17 @@ function useBlockedReason() {
   return (block: BotMailBlock): string => {
     switch (block) {
       case "needs_operate_access":
-        return gt("This connection cannot change threads on this environment.");
+        return gt`This connection cannot change threads on this environment.`;
       case "hook_exists":
-        return gt("This Bot already has a mail hook.");
+        return gt`This Bot already has a mail hook.`;
       case "no_hook":
-        return gt("Create the mail hook first.");
+        return gt`Create the mail hook first.`;
       case "no_linked_environment":
-        return gt("No machine is linked to this environment.");
+        return gt`No machine is linked to this environment.`;
       case "import_running":
-        return gt("An import is already running.");
+        return gt`An import is already running.`;
       case "nothing_to_save":
-        return gt("Nothing has changed.");
+        return gt`Nothing has changed.`;
     }
   };
 }
@@ -104,7 +104,7 @@ function useFailureToast() {
       type: "error",
       title,
       description:
-        thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+        thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
     });
   };
 }
@@ -127,7 +127,7 @@ function CopyRow(props: { label: string; value: string }) {
           ref={buttonRef}
           size="xs"
           variant="outline"
-          aria-label={gt("Copy {label}", { label: props.label })}
+          aria-label={gt`Copy ${{ label: props.label }}`}
           onClick={() => copyToClipboard(props.value, undefined)}
         >
           {isCopied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
@@ -169,7 +169,7 @@ function HookReveal(props: { reveal: Reveal; onDismiss: () => void }) {
                 in front of this path.
               </T>
             </p>
-            <CopyRow label={gt("Path on this server")} value={setup.path} />
+            <CopyRow label={gt`Path on this server`} value={setup.path} />
           </>
         ) : (
           <CopyRow label={BOX_URL} value={setup.url} />
@@ -193,13 +193,7 @@ function HookReveal(props: { reveal: Reveal; onDismiss: () => void }) {
           </>
         )}
         <p className="text-xs">
-          {gt(
-            "The Worker signs each request body with HMAC-SHA256 and sends it in the {header} header, as {prefix} followed by the hex digest.",
-            {
-              header: setup.signatureHeader,
-              prefix: setup.signaturePrefix,
-            },
-          )}
+          {gt`The Worker signs each request body with HMAC-SHA256 and sends it in the ${{ header: setup.signatureHeader }} header, as ${{ prefix: setup.signaturePrefix }} followed by the hex digest.`}
         </p>
         <Button size="xs" variant="outline" className="self-end" onClick={props.onDismiss}>
           {hasSecret ? <T>I have copied them</T> : <T>Dismiss</T>}
@@ -222,17 +216,17 @@ function DeliveryLine(props: { hook: NonNullable<BotMailStatus["hook"]> }) {
   const outcome = botMailDeliveryOutcome(lastOutcome ?? "");
   const label =
     outcome.kind === "accepted"
-      ? gt("accepted")
+      ? gt`accepted`
       : outcome.kind === "rejected_signature"
-        ? gt("rejected: wrong secret")
+        ? gt`rejected: wrong secret`
         : outcome.kind === "dispatch_failed"
-          ? gt("failed to store")
+          ? gt`failed to store`
           : outcome.kind === "rate_limited"
-            ? gt("rate limited")
+            ? gt`rate limited`
             : outcome.kind === "disabled"
-              ? gt("hook was off")
+              ? gt`hook was off`
               : outcome.kind === "expired"
-                ? gt("expired")
+                ? gt`expired`
                 : outcome.raw;
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
@@ -275,7 +269,7 @@ function HookSection(props: {
     const result = await createHook({ environmentId, input: { threadId } });
     setBusy(null);
     if (result._tag === "Success") setReveal({ setup: result.value, via: "create" });
-    else failed(gt("Failed to create the mail hook"), result);
+    else failed(gt`Failed to create the mail hook`, result);
   };
   const rotate = async () => {
     setConfirmingRotate(false);
@@ -283,7 +277,7 @@ function HookSection(props: {
     const result = await rotateHook({ environmentId, input: { threadId } });
     setBusy(null);
     if (result._tag === "Success") setReveal({ setup: result.value, via: "rotate" });
-    else failed(gt("Failed to rotate the secret"), result);
+    else failed(gt`Failed to rotate the secret`, result);
   };
 
   return (
@@ -388,13 +382,13 @@ function useMailboxProblem() {
       case "empty":
         return null;
       case "invalid":
-        return gt("That does not look like an address, such as name@example.com.");
+        return gt`That does not look like an address, such as name@example.com.`;
       case "too_long":
-        return gt("That address is too long.");
+        return gt`That address is too long.`;
       case "duplicate":
-        return gt("That address is already on the list.");
+        return gt`That address is already on the list.`;
       case "too_many":
-        return gt("The list is full.");
+        return gt`The list is full.`;
     }
   };
 }
@@ -450,7 +444,7 @@ function MailboxesSection(props: {
     const result = await setMailboxes({ environmentId, input: { threadId, ...plan.save } });
     setBusy(false);
     if (result._tag === "Success") setDraft(EMPTY_BOT_MAIL_SETTINGS_DRAFT);
-    else failed(gt("Failed to save the mailboxes"), result);
+    else failed(gt`Failed to save the mailboxes`, result);
   };
   // Only the list is sent, so a number being edited stays as typed.
   const allow = async (mailbox: string) => {
@@ -461,14 +455,14 @@ function MailboxesSection(props: {
     });
     setBusy(false);
     if (result._tag === "Success") setDraft({ ...draft, mailboxes: null });
-    else failed(gt("Failed to allow the account"), result);
+    else failed(gt`Failed to allow the account`, result);
   };
 
   const clear = async () => {
     setBusy(true);
     const result = await clearDropped({ environmentId, input: { threadId } });
     setBusy(false);
-    failed(gt("Failed to clear the dropped mail"), result);
+    failed(gt`Failed to clear the dropped mail`, result);
   };
 
   return (
@@ -496,16 +490,13 @@ function MailboxesSection(props: {
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{mailbox}</span>
                   <span className="text-muted-foreground text-xs">
-                    {gt("{forward} forwarded · {backfill} imported", {
-                      forward: row?.forward ?? 0,
-                      backfill: row?.backfill ?? 0,
-                    })}
+                    {gt`${{ forward: row?.forward ?? 0 }} forwarded · ${{ backfill: row?.backfill ?? 0 }} imported`}
                   </span>
                 </div>
                 <Button
                   size="icon-xs"
                   variant="ghost-muted"
-                  aria-label={gt("Remove {address}", { address: mailbox })}
+                  aria-label={gt`Remove ${{ address: mailbox }}`}
                   disabled={!editable}
                   onClick={() => remove(mailbox)}
                 >
@@ -526,8 +517,8 @@ function MailboxesSection(props: {
             value={address}
             disabled={!editable}
             aria-invalid={problemText === null ? undefined : true}
-            aria-label={gt("Add an address")}
-            placeholder={gt("name@example.com")}
+            aria-label={gt`Add an address`}
+            placeholder={gt`name@example.com`}
             onChange={(event) => {
               setAddress(event.target.value);
               setProblem(null);
@@ -550,10 +541,7 @@ function MailboxesSection(props: {
         <ul className="flex flex-col text-muted-foreground text-xs">
           {unlisted.map((row) => (
             <li key={row.mailbox}>
-              {gt(
-                "{mailbox} is not on the list; its {count, plural, one {# kept email} other {# kept emails}} age out with the retention.",
-                { mailbox: row.mailbox, count: row.forward + row.backfill },
-              )}
+              {gt`${{ mailbox: row.mailbox }} is not on the list; its ${plural({ count: row.forward + row.backfill }, { one: part`${{ count: row.forward + row.backfill }} kept email`, other: part`${{ count: row.forward + row.backfill }} kept emails` })} age out with the retention.`}
             </li>
           ))}
         </ul>
@@ -574,7 +562,7 @@ function MailboxesSection(props: {
             onChange={(event) => setDraft({ ...draft, retention: event.target.value })}
           />
           <span className="text-muted-foreground text-xs">
-            {gt("1 to {max}", { max: BOT_MAIL_MAX_RETENTION_DAYS })}
+            {gt`1 to ${{ max: BOT_MAIL_MAX_RETENTION_DAYS }}`}
           </span>
         </div>
         <div className="flex flex-col gap-1">
@@ -591,7 +579,7 @@ function MailboxesSection(props: {
             onChange={(event) => setDraft({ ...draft, digest: event.target.value })}
           />
           <span className="text-muted-foreground text-xs">
-            {gt("1 to {max}", { max: BOT_MAIL_MAX_DIGEST_WINDOW_MINUTES })}
+            {gt`1 to ${{ max: BOT_MAIL_MAX_DIGEST_WINDOW_MINUTES }}`}
           </span>
         </div>
       </div>
@@ -621,10 +609,7 @@ function MailboxesSection(props: {
       {props.status.dropped === undefined ? null : (
         <div className="flex flex-col gap-1.5 rounded-lg border p-2">
           <p className="text-muted-foreground text-xs">
-            {gt(
-              "{count, plural, one {# email was} other {# emails were}} dropped because the address it was sent to is not on your list. Apple Hide My Email addresses arrive like this.",
-              { count: props.status.dropped.count },
-            )}
+            {gt`${plural({ count: props.status.dropped.count }, { one: part`${{ count: props.status.dropped.count }} email was`, other: part`${{ count: props.status.dropped.count }} emails were` })} dropped because the address it was sent to is not on your list. Apple Hide My Email addresses arrive like this.`}
           </p>
           {dropped.length === 0 ? null : (
             <ul className="flex flex-col divide-y text-sm">
@@ -633,9 +618,7 @@ function MailboxesSection(props: {
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-mono text-xs">{entry.mailbox}</span>
                     <span className="text-muted-foreground text-xs">
-                      {gt("{count, plural, one {# email} other {# emails}} dropped", {
-                        count: entry.count,
-                      })}
+                      {gt`${plural({ count: entry.count }, { one: part`${{ count: entry.count }} email`, other: part`${{ count: entry.count }} emails` })} dropped`}
                     </span>
                   </div>
                   <Button
@@ -675,10 +658,7 @@ function MailboxesSection(props: {
               <li key={account.mailbox} className="flex items-center gap-2 py-1.5">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span>
-                    {gt(
-                      "unknown account ({count, plural, one {# message} other {# messages}} seen)",
-                      { count: account.seen },
-                    )}
+                    {gt`unknown account (${plural({ count: account.seen }, { one: part`${{ count: account.seen }} message`, other: part`${{ count: account.seen }} messages` })} seen)`}
                   </span>
                   <span className="truncate font-mono text-muted-foreground text-xs">
                     {account.mailbox}
@@ -704,7 +684,7 @@ function MailboxesSection(props: {
 function BackfillSummary(props: { backfill: BotMailBackfillStatus; machine: string | undefined }) {
   const gt = useGT();
   const { backfill } = props;
-  const machine = props.machine ?? gt("A linked environment");
+  const machine = props.machine ?? gt`A linked environment`;
   return (
     <div className="flex flex-col gap-1 rounded-lg border p-2 text-xs">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -730,14 +710,7 @@ function BackfillSummary(props: { backfill: BotMailBackfillStatus; machine: stri
           )}
         </Badge>
         <span className="text-muted-foreground">
-          {gt(
-            "{machine} · last {days} days · {count, plural, one {# email} other {# emails}} kept",
-            {
-              machine,
-              days: backfill.sinceDays,
-              count: backfill.stored,
-            },
-          )}
+          {gt`${{ machine }} · last ${{ days: backfill.sinceDays }} days · ${plural({ count: backfill.stored }, { one: part`${{ count: backfill.stored }} email`, other: part`${{ count: backfill.stored }} emails` })} kept`}
         </span>
         <span className="text-muted-foreground">
           <RelativeTime timestamp={backfill.updatedAt} />
@@ -796,7 +769,7 @@ function ImportSection(props: {
       input: { threadId, environmentId: target, sinceDays: days },
     });
     setBusy(false);
-    failed(gt("Failed to start the import"), result);
+    failed(gt`Failed to start the import`, result);
   };
 
   return (
@@ -827,9 +800,9 @@ function ImportSection(props: {
               if (value !== null) setPickedEnvironment(value);
             }}
           >
-            <SelectTrigger size="xs" variant="ghost" aria-label={gt("Machine to import from")}>
+            <SelectTrigger size="xs" variant="ghost" aria-label={gt`Machine to import from`}>
               <SelectValue>
-                {(value: EnvironmentId) => linked.get(value) ?? gt("A linked environment")}
+                {(value: EnvironmentId) => linked.get(value) ?? gt`A linked environment`}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup align="start" alignItemWithTrigger={false}>
@@ -847,15 +820,15 @@ function ImportSection(props: {
               if (value !== null) setPickedDays(value);
             }}
           >
-            <SelectTrigger size="xs" variant="ghost" aria-label={gt("How far back")}>
+            <SelectTrigger size="xs" variant="ghost" aria-label={gt`How far back`}>
               <SelectValue>
-                {(value: BotMailBackfillDays) => gt("Last {days} days", { days: value })}
+                {(value: BotMailBackfillDays) => gt`Last ${{ days: value }} days`}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup align="start" alignItemWithTrigger={false}>
               {BOT_MAIL_BACKFILL_DAYS.map((option) => (
                 <SelectItem hideIndicator key={option} value={option}>
-                  {gt("Last {days} days", { days: option })}
+                  {gt`Last ${{ days: option }} days`}
                 </SelectItem>
               ))}
             </SelectPopup>
@@ -937,12 +910,12 @@ export function BotMailView(props: { threadRef: ScopedThreadRef }) {
               <T>Last mail received</T> <RelativeTime timestamp={data.lastReceivedAt} />
             </>
           )}
-          {data.forgotten === 0 ? null : ` · ${gt("{count} forgotten", { count: data.forgotten })}`}
+          {data.forgotten === 0 ? null : ` · ${gt`${{ count: data.forgotten }} forgotten`}`}
         </p>
         <Button
           variant="ghost-muted"
           size="icon-xs"
-          aria-label={gt("Refresh mail")}
+          aria-label={gt`Refresh mail`}
           disabled={status.isPending}
           onClick={status.refresh}
         >
@@ -950,11 +923,7 @@ export function BotMailView(props: { threadRef: ScopedThreadRef }) {
         </Button>
       </div>
       <p className="text-muted-foreground text-xs">
-        {gt("{stored} stored · {bulk} bulk (never wakes the Bot) · {dropped} dropped", {
-          stored: totals.stored,
-          bulk: totals.bulk,
-          dropped: totals.dropped,
-        })}
+        {gt`${{ stored: totals.stored }} stored · ${{ bulk: totals.bulk }} bulk (never wakes the Bot) · ${{ dropped: totals.dropped }} dropped`}
       </p>
       <ScrollArea className="max-h-[28rem]">
         <div className="flex min-w-0 flex-col gap-5">

@@ -60,9 +60,9 @@ function BotFilesForm(props: {
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         toastManager.add({
           type: "error",
-          title: gt("Failed to save Bot notes"),
+          title: gt`Failed to save Bot notes`,
           description:
-            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
         });
         break;
       }
@@ -82,7 +82,7 @@ function BotFilesForm(props: {
           size="sm"
           defaultValue={props.files.notes}
           disabled={!props.canWrite}
-          placeholder={gt("What the Bot keeps track of between turns.")}
+          placeholder={gt`What the Bot keeps track of between turns.`}
         />
       </div>
       <div className="flex flex-col gap-1.5">
@@ -96,7 +96,7 @@ function BotFilesForm(props: {
           size="sm"
           defaultValue={props.files.preferences}
           disabled={!props.canWrite}
-          placeholder={gt("How you like the Bot to work.")}
+          placeholder={gt`How you like the Bot to work.`}
         />
       </div>
       <Button type="submit" size="sm" disabled={!props.canWrite || saving} className="self-end">
@@ -188,10 +188,10 @@ export function BotNotesButton(props: { threadRef: ScopedThreadRef }) {
             size="xs"
             aria-label={
               needYou === 0
-                ? gt("Bot notes")
+                ? gt`Bot notes`
                 : needYou === 1
-                  ? gt("Bot notes, 1 item needs you")
-                  : gt("Bot notes, {count} items need you", { count: needYou })
+                  ? gt`Bot notes, 1 item needs you`
+                  : gt`Bot notes, ${{ count: needYou }} items need you`
             }
           />
         }
@@ -231,7 +231,7 @@ export function BotNotesButton(props: { threadRef: ScopedThreadRef }) {
           </div>
           {held.length === 0 ? null : <BotHeldActions threadRef={props.threadRef} held={held} />}
           <ToggleGroup
-            aria-label={gt("Bot view")}
+            aria-label={gt`Bot view`}
             className="w-full *:flex-1"
             value={[view]}
             onValueChange={(next) => {

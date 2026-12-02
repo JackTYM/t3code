@@ -33,7 +33,7 @@ function HeldAction(props: { threadRef: ScopedThreadRef; action: BotHeldAction }
         type: "error",
         title: failureTitle,
         description:
-          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
       });
     }
   };
@@ -55,7 +55,7 @@ function HeldAction(props: { threadRef: ScopedThreadRef; action: BotHeldAction }
             variant="ghost"
             size="xs"
             disabled={busy || !canReject}
-            onClick={() => void decide(reject, gt("Failed to reject the action"))}
+            onClick={() => void decide(reject, gt`Failed to reject the action`)}
           >
             <T>Reject</T>
           </Button>
@@ -63,7 +63,7 @@ function HeldAction(props: { threadRef: ScopedThreadRef; action: BotHeldAction }
             variant="outline"
             size="xs"
             disabled={busy || !canAllow}
-            onClick={() => void decide(allow, gt("Failed to allow the action"))}
+            onClick={() => void decide(allow, gt`Failed to allow the action`)}
           >
             <T>Allow</T>
           </Button>

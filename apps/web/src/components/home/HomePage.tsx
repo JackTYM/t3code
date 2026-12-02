@@ -93,7 +93,7 @@ function HomeSetupCard({ environmentId }: { readonly environmentId: EnvironmentI
       </EmptyHeader>
       <EmptyContent>
         <Button disabled={!canEnable || busy} onClick={() => void turnOn()}>
-          {busy ? gt("Turning on Home…") : gt("Enable Home")}
+          {busy ? gt`Turning on Home…` : gt`Enable Home`}
         </Button>
         {failure === null ? null : (
           <p className="text-sm text-destructive" role="alert">

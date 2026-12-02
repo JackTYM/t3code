@@ -9,6 +9,7 @@ import {
   IssueRef,
   type PullRequestAction,
   type PullRequestDetail,
+  type PullRequestListCursors,
   PullRequestListEntry,
   type PullRequestListState,
   type PullRequestMergeMethod,
@@ -145,6 +146,12 @@ export interface PullRequestQuery {
   readonly state?: PullRequestListState | undefined;
   readonly query?: string | undefined;
   readonly limit?: number | undefined;
+}
+
+/** One slice of a listing, and where the next one starts; no `cursors` when there is none. */
+export interface PullRequestPage {
+  readonly entries: ReadonlyArray<PullRequest>;
+  readonly cursors: PullRequestListCursors | undefined;
 }
 
 type PullRequestSeen = Parameters<typeof pullRequestReference>[1];
@@ -306,6 +313,9 @@ export class WorkflowForge extends Context.Service<
       readonly list: (
         query: PullRequestQuery,
       ) => Effect.Effect<ReadonlyArray<PullRequest>, WorkflowForgeError>;
+      readonly listPage: (
+        query: PullRequestQuery & { readonly cursors?: PullRequestListCursors | undefined },
+      ) => Effect.Effect<PullRequestPage, WorkflowForgeError>;
       readonly read: (
         pullRequest: PullRequestAddress,
       ) => Effect.Effect<PullRequestDetail, WorkflowForgeError>;
@@ -346,6 +356,7 @@ export const unavailable = WorkflowForge.of({
   },
   pullRequests: {
     list: missing("Pull requests"),
+    listPage: missing("Pull requests"),
     read: missing("Pull requests"),
     comment: missing("Pull requests"),
     act: missing("Pull requests"),
@@ -428,6 +439,30 @@ export const layer = Layer.effect(
     const pullRequestTouched = (ref: PullRequestRef, seen: PullRequestSeen) =>
       noteReference(pullRequestReferenceOf(ref, seen));
 
+    const listPullRequestPage = Effect.fn("WorkflowForge.pullRequests.listPage")(function* (
+      query: PullRequestQuery & { readonly cursors?: PullRequestListCursors | undefined },
+    ) {
+      const result = yield* pullRequests
+        .list({
+          projectId: yield* projectIdOf(query.project),
+          state: query.state ?? "open",
+          ...(query.query === undefined ? {} : { query: query.query }),
+          ...(query.limit === undefined ? {} : { limit: query.limit }),
+          ...(query.cursors === undefined ? {} : { cursors: query.cursors }),
+        })
+        .pipe(Effect.mapError(failed("Could not list pull requests")));
+      const problem = result.errors[0];
+      if (result.entries.length === 0 && problem !== undefined) {
+        return yield* new WorkflowForgeError({
+          reason: `Could not list pull requests: ${problem.message}`,
+        });
+      }
+      return {
+        entries: result.entries,
+        cursors: Object.keys(result.nextCursors).length === 0 ? undefined : result.nextCursors,
+      };
+    });
+
     return WorkflowForge.of({
       issues: {
         list: Effect.fn("WorkflowForge.issues.list")(function* (query) {
@@ -499,23 +534,8 @@ export const layer = Layer.effect(
         }),
       },
       pullRequests: {
-        list: Effect.fn("WorkflowForge.pullRequests.list")(function* (query) {
-          const result = yield* pullRequests
-            .list({
-              projectId: yield* projectIdOf(query.project),
-              state: query.state ?? "open",
-              ...(query.query === undefined ? {} : { query: query.query }),
-              ...(query.limit === undefined ? {} : { limit: query.limit }),
-            })
-            .pipe(Effect.mapError(failed("Could not list pull requests")));
-          const problem = result.errors[0];
-          if (result.entries.length === 0 && problem !== undefined) {
-            return yield* new WorkflowForgeError({
-              reason: `Could not list pull requests: ${problem.message}`,
-            });
-          }
-          return result.entries;
-        }),
+        list: (query) => Effect.map(listPullRequestPage(query), (page) => page.entries),
+        listPage: listPullRequestPage,
         read: Effect.fn("WorkflowForge.pullRequests.read")(function* (pullRequest) {
           const ref = yield* pullRequestRef(pullRequest);
           // Fresh, not a held copy: checks that passed before a push must not end a wait after it.

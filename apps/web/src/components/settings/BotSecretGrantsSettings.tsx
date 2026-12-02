@@ -80,7 +80,7 @@ function useFailureToast() {
       type: "error",
       title,
       description:
-        thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+        thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
     });
   };
 }
@@ -133,15 +133,13 @@ function GrantDialog(props: {
     if (result.ok) return null;
     switch (result.issue) {
       case "name":
-        return gt(
-          "A name is capital letters, digits and underscores, and starts with a letter, such as GITHUB_TOKEN.",
-        );
+        return gt`A name is capital letters, digits and underscores, and starts with a letter, such as GITHUB_TOKEN.`;
       case "hosts_required":
-        return gt("Add at least one host.");
+        return gt`Add at least one host.`;
       case "hosts_too_many":
-        return gt("A grant can allow at most 8 hosts.");
+        return gt`A grant can allow at most 8 hosts.`;
       case "host":
-        return gt("{host} is not a host name such as api.example.com.", { host: result.host });
+        return gt`${{ host: result.host }} is not a host name such as api.example.com.`;
     }
   };
 
@@ -150,15 +148,11 @@ function GrantDialog(props: {
       case null:
         return null;
       case "empty":
-        return gt("Enter the secret value.");
+        return gt`Enter the secret value.`;
       case "too_short":
-        return gt("A secret value needs at least {count} characters.", {
-          count: BOT_SECRET_GRANT_MIN_VALUE_LENGTH,
-        });
+        return gt`A secret value needs at least ${{ count: BOT_SECRET_GRANT_MIN_VALUE_LENGTH }} characters.`;
       case "reference_required":
-        return gt(
-          "This grant reads its value from a provider. Pick the provider and enter the reference again.",
-        );
+        return gt`This grant reads its value from a provider. Pick the provider and enter the reference again.`;
     }
   };
 
@@ -195,7 +189,7 @@ function GrantDialog(props: {
       props.onClose();
       return;
     }
-    reportFailure(gt("Failed to save the secret grant"), result);
+    reportFailure(gt`Failed to save the secret grant`, result);
   };
 
   return (
@@ -216,10 +210,10 @@ function GrantDialog(props: {
           <DialogHeader>
             <DialogTitle>
               {editing.mode === "add"
-                ? gt("Add a secret grant")
+                ? gt`Add a secret grant`
                 : editing.mode === "hosts"
-                  ? gt("Edit hosts of {name}", { name: editing.grant.name })
-                  : gt("Replace the value of {name}", { name: editing.grant.name })}
+                  ? gt`Edit hosts of ${{ name: editing.grant.name }}`
+                  : gt`Replace the value of ${{ name: editing.grant.name }}`}
             </DialogTitle>
             <DialogDescription>
               {editing.mode === "add" ? (
@@ -311,7 +305,7 @@ function GrantDialog(props: {
                 </label>
                 <SecretSourceInput
                   id="bot-secret-grant-value"
-                  aria-label={gt("Secret value")}
+                  aria-label={gt`Secret value`}
                   value={value}
                   // A reference needs the permission to manage providers, so without it only a value is offered.
                   sources={canReference ? sources : []}
@@ -319,7 +313,7 @@ function GrantDialog(props: {
                   environmentId={environmentId}
                   disabled={busy}
                   autoFocus={editing.mode === "value"}
-                  placeholder={gt("Paste the secret")}
+                  placeholder={gt`Paste the secret`}
                   onChange={(event) => setValue(event.target.value)}
                   onSecretChange={(secret) => setValue(secret ?? "")}
                   onValidityChange={setValueValid}
@@ -387,7 +381,7 @@ function GrantRow(props: {
             size="xs"
             variant="outline"
             disabled={!props.canStore || props.busy}
-            aria-label={gt("Edit hosts of {name}", { name: grant.name })}
+            aria-label={gt`Edit hosts of ${{ name: grant.name }}`}
             onClick={() => props.onEdit({ mode: "hosts", grant })}
           >
             <T>Edit hosts</T>
@@ -396,7 +390,7 @@ function GrantRow(props: {
             size="xs"
             variant="outline"
             disabled={!props.canStore || props.busy}
-            aria-label={gt("Replace the value of {name}", { name: grant.name })}
+            aria-label={gt`Replace the value of ${{ name: grant.name }}`}
             onClick={() => props.onEdit({ mode: "value", grant })}
           >
             <T>Replace value</T>
@@ -405,7 +399,7 @@ function GrantRow(props: {
             size="xs"
             variant="ghost-destructive"
             disabled={!props.canRemove || props.busy}
-            aria-label={gt("Remove {name}", { name: grant.name })}
+            aria-label={gt`Remove ${{ name: grant.name }}`}
             onClick={props.onRemove}
           >
             <T>Remove</T>
@@ -439,7 +433,7 @@ function BotGrants(props: { environmentId: EnvironmentId; threadId: ThreadId }) 
     setBusy(true);
     const result = await remove({ environmentId, input: { threadId, name: grant.name } });
     setBusy(false);
-    reportFailure(gt("Failed to remove the secret grant"), result);
+    reportFailure(gt`Failed to remove the secret grant`, result);
   };
 
   return (
@@ -549,9 +543,7 @@ function BotGrants(props: { environmentId: EnvironmentId; threadId: ThreadId }) 
       <AlertDialog open={confirmingRemove} onOpenChange={setConfirmingRemove}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {gt("Remove {name}?", { name: removing?.name ?? "" })}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{gt`Remove ${{ name: removing?.name ?? "" }}?`}</AlertDialogTitle>
             <AlertDialogDescription>
               <T>
                 Its stored value is deleted. Watchers that declare it stop getting it until you
@@ -598,7 +590,7 @@ export function BotSecretGrantsSettings(props: {
   const resolved = resolveBotGrantTarget(targets, picked);
   const target = resolved.kind === "found" ? resolved.target : null;
   const nameOf = (candidate: (typeof targets)[number]) =>
-    candidate.isHome ? gt("Home") : (candidate.title ?? gt("Bot"));
+    candidate.isHome ? gt`Home` : (candidate.title ?? gt`Bot`);
 
   return (
     <SettingsSection {...setting("bot-secret-grants")}>
@@ -619,11 +611,11 @@ export function BotSecretGrantsSettings(props: {
                 if (value !== null) setPicked(value);
               }}
             >
-              <SelectTrigger size="sm" className="w-full min-w-0 sm:w-56" aria-label={gt("Bot")}>
+              <SelectTrigger size="sm" className="w-full min-w-0 sm:w-56" aria-label={gt`Bot`}>
                 <SelectValue>
                   {(value: ThreadId | null) => {
                     const chosen = targets.find((candidate) => candidate.threadId === value);
-                    return chosen === undefined ? gt("Choose a Bot") : nameOf(chosen);
+                    return chosen === undefined ? gt`Choose a Bot` : nameOf(chosen);
                   }}
                 </SelectValue>
               </SelectTrigger>

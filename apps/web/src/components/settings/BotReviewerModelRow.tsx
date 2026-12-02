@@ -58,10 +58,8 @@ export function BotReviewerModelRow({
   return (
     <SettingsRow
       settingKeys={["botReviewerModelSelection"]}
-      title={gt("Script reviewer model")}
-      description={gt(
-        "The model that reads each script a Bot writes before it runs. When off, it uses the text generation model.",
-      )}
+      title={gt`Script reviewer model`}
+      description={gt`The model that reads each script a Bot writes before it runs. When off, it uses the text generation model.`}
       control={
         <div className="flex min-w-0 flex-wrap items-center gap-2 @min-[32rem]/settings-row:justify-end">
           {dedicated && (!hasProvider || !instanceEntry) ? (
@@ -111,7 +109,7 @@ export function BotReviewerModelRow({
                   : null,
               })
             }
-            aria-label={gt("Use a separate script reviewer model")}
+            aria-label={gt`Use a separate script reviewer model`}
           />
         </div>
       }

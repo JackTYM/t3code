@@ -44,9 +44,9 @@ export function ThreadSearchMatchExcerpt(props: {
         )}
       >
         {isUser
-          ? gt("You:", { $context: "label before a search snippet the user wrote" })
+          ? gt({ context: "label before a search snippet the user wrote" })`You:`
           : props.match.source === "assistant"
-            ? gt("Agent:", { $context: "label before a search snippet the agent wrote" })
+            ? gt({ context: "label before a search snippet the agent wrote" })`Agent:`
             : // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
               "Output:"}{" "}
       </Text>

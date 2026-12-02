@@ -13,7 +13,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -94,7 +94,7 @@ function TaskRow(props: {
           <Button
             variant="ghost-muted"
             size="icon-micro"
-            aria-label={props.row.collapsed ? gt("Show subtasks") : gt("Hide subtasks")}
+            aria-label={props.row.collapsed ? gt`Show subtasks` : gt`Hide subtasks`}
             aria-expanded={!props.row.collapsed}
             onClick={props.onToggleCollapsed}
           >
@@ -107,7 +107,7 @@ function TaskRow(props: {
           className="mt-0.5"
           checked={task.status === "done"}
           disabled={!props.canWrite || props.pending}
-          aria-label={task.status === "done" ? gt("Reopen task") : gt("Mark task done")}
+          aria-label={task.status === "done" ? gt`Reopen task` : gt`Mark task done`}
           onCheckedChange={(checked) => props.onSetDone(checked === true)}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -117,7 +117,7 @@ function TaskRow(props: {
             </span>
             <StatusBadge status={task.status} />
             {props.row.collapsed ? (
-              <span className="text-muted-foreground text-xs">{gt("subtasks hidden")}</span>
+              <span className="text-muted-foreground text-xs">{gt`subtasks hidden`}</span>
             ) : null}
             {task.note === undefined ? null : (
               <span className="text-muted-foreground text-xs">{task.note}</span>
@@ -178,9 +178,9 @@ export function BotTasksView(props: { threadRef: ScopedThreadRef }) {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
-        title: gt("Failed to update the task"),
+        title: gt`Failed to update the task`,
         description:
-          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
       });
     }
   };
@@ -195,7 +195,7 @@ export function BotTasksView(props: { threadRef: ScopedThreadRef }) {
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-muted-foreground text-xs">
-          {gt("{total, plural, one {{total} task} other {{total} tasks}} · {open} open", counts)}
+          {gt`${plural({ total: counts.total }, { one: part`${{ total: counts.total }} task`, other: part`${{ total: counts.total }} tasks` })} · ${{ open: counts.open }} open`}
         </span>
         <Select
           value={filter}
@@ -203,18 +203,18 @@ export function BotTasksView(props: { threadRef: ScopedThreadRef }) {
             if (value !== null) setFilter(value);
           }}
         >
-          <SelectTrigger size="xs" variant="ghost" aria-label={gt("Filter tasks by status")}>
+          <SelectTrigger size="xs" variant="ghost" aria-label={gt`Filter tasks by status`}>
             <SelectValue>
               {(value: BotTaskFilter) =>
                 value === "all"
-                  ? gt("All")
+                  ? gt`All`
                   : value === "open"
-                    ? gt("Open")
+                    ? gt`Open`
                     : value === "in_progress"
-                      ? gt("In progress")
+                      ? gt`In progress`
                       : value === "waiting"
-                        ? gt("Waiting")
-                        : gt("Done")
+                        ? gt`Waiting`
+                        : gt`Done`
               }
             </SelectValue>
           </SelectTrigger>

@@ -7,7 +7,7 @@ import {
   visibleCrew,
 } from "@t3tools/client-runtime/state/thread-grouping";
 import type { ContextMenuSource, ScopedThreadRef } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, plural, part } from "gt-react";
 import { BellOffIcon, ChevronRightIcon } from "lucide-react";
 import { memo } from "react";
 
@@ -97,12 +97,10 @@ export const SidebarCrewBlock = memo(function SidebarCrewBlock(props: {
             className={cn("size-3 shrink-0", !props.folded && "rotate-90")}
           />
           <span>
-            {gt("{count, plural, one {{count} crew} other {{count} crew}}", {
-              count: summary.count,
-            })}
+            {gt`${plural({ count: summary.count }, { one: part`${{ count: summary.count }} crew`, other: part`${{ count: summary.count }} crew` })}`}
           </span>
           {props.group.muted ? (
-            <BellOffIcon aria-label={gt("Crew muted")} className="size-3 shrink-0" />
+            <BellOffIcon aria-label={gt`Crew muted`} className="size-3 shrink-0" />
           ) : null}
           <span aria-hidden className="ml-auto flex items-center gap-0.5">
             {summary.statuses.slice(0, MAX_DOTS).map((status, index) => (

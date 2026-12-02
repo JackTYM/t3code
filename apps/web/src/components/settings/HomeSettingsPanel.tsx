@@ -129,9 +129,7 @@ function HomeSettingsContent({
     );
   const startFresh = async () => {
     const confirmed = await (requestConfirmDialog(
-      gt(
-        "Start Home fresh? It begins a new conversation. Its notes, preferences and crew carry over, and the old thread is kept.",
-      ),
+      gt`Start Home fresh? It begins a new conversation. Its notes, preferences and crew carry over, and the old thread is kept.`,
     ) ?? Promise.resolve(false));
     if (confirmed) await run(() => reset(target));
   };
@@ -140,10 +138,8 @@ function HomeSettingsContent({
     <SettingsPageContainer>
       <SettingsSection {...setting("home")}>
         <SettingsRow
-          title={gt("Enable Home")}
-          description={gt(
-            "One agent on this environment that works across your projects and linked environments.",
-          )}
+          title={gt`Enable Home`}
+          description={gt`One agent on this environment that works across your projects and linked environments.`}
           status={
             failure === null ? null : (
               <span className="text-destructive" role="alert">
@@ -156,13 +152,13 @@ function HomeSettingsContent({
               checked={home.enabled}
               disabled={!canOperate || busy}
               onCheckedChange={(checked) => void toggle(Boolean(checked))}
-              aria-label={gt("Enable Home")}
+              aria-label={gt`Enable Home`}
             />
           }
         />
         <SettingsRow
-          title={gt("Model")}
-          description={gt("The model Home runs on.")}
+          title={gt`Model`}
+          description={gt`The model Home runs on.`}
           control={
             <ProviderModelPicker
               environmentId={environmentId}
@@ -179,10 +175,8 @@ function HomeSettingsContent({
           }
         />
         <SettingsRow
-          title={gt("Repair project")}
-          description={gt(
-            "Where a repair crew works when something in how a Bot runs keeps failing: a checkout of T3 Code itself. The crew fixes it on a new branch and opens a pull request; changes to the parts that guard the Bot are left for you to merge. None turns repairs off.",
-          )}
+          title={gt`Repair project`}
+          description={gt`Where a repair crew works when something in how a Bot runs keeps failing: a checkout of T3 Code itself. The crew fixes it on a new branch and opens a pull request; changes to the parts that guard the Bot are left for you to merge. None turns repairs off.`}
           control={
             <div className="w-full sm:w-56">
               <Select
@@ -193,12 +187,12 @@ function HomeSettingsContent({
                 <SelectTrigger
                   size="sm"
                   className="w-full min-w-0"
-                  aria-label={gt("Repair project")}
+                  aria-label={gt`Repair project`}
                 >
-                  <SelectValue>{repairProject?.title ?? gt("None")}</SelectValue>
+                  <SelectValue>{repairProject?.title ?? gt`None`}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
-                  <SelectItem value={NO_REPAIR_PROJECT}>{gt("None")}</SelectItem>
+                  <SelectItem value={NO_REPAIR_PROJECT}>{gt`None`}</SelectItem>
                   {repairProjects.map((project) => (
                     <SelectItem key={project.id} value={project.id} label={project.title}>
                       <span className="block truncate">{project.title}</span>
@@ -211,8 +205,8 @@ function HomeSettingsContent({
         />
         <BotReviewerModelRow environmentId={environmentId} disabled={!canOperate || busy} />
         <SettingsRow
-          title={gt("Start fresh")}
-          description={gt("Begin a new Home conversation. Notes, preferences and crew carry over.")}
+          title={gt`Start fresh`}
+          description={gt`Begin a new Home conversation. Notes, preferences and crew carry over.`}
           control={
             <Button
               size="xs"

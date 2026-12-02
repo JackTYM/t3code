@@ -134,24 +134,20 @@ function useKindWords(kind: "watch" | "tool") {
   const gt = useGT();
   const tool = kind === "tool";
   return {
-    kind: tool ? gt("tool") : gt("watcher"),
-    failedRun: tool ? gt("Failed to run the tool") : gt("Failed to run the watcher"),
-    failedPause: tool ? gt("Failed to pause the tool") : gt("Failed to pause the watcher"),
-    failedResume: tool ? gt("Failed to resume the tool") : gt("Failed to resume the watcher"),
-    failedRemove: tool ? gt("Failed to remove the tool") : gt("Failed to remove the watcher"),
+    kind: tool ? gt`tool` : gt`watcher`,
+    failedRun: tool ? gt`Failed to run the tool` : gt`Failed to run the watcher`,
+    failedPause: tool ? gt`Failed to pause the tool` : gt`Failed to pause the watcher`,
+    failedResume: tool ? gt`Failed to resume the tool` : gt`Failed to resume the watcher`,
+    failedRemove: tool ? gt`Failed to remove the tool` : gt`Failed to remove the watcher`,
     inReview: tool
-      ? gt("The Bot proposed this. It can call it once a reviewer model has approved it.")
-      : gt("The Bot proposed this. It runs once a reviewer model has approved it."),
+      ? gt`The Bot proposed this. It can call it once a reviewer model has approved it.`
+      : gt`The Bot proposed this. It runs once a reviewer model has approved it.`,
     paused: tool
-      ? gt("Paused by you. The approved version is kept and the Bot cannot call it.")
-      : gt("Paused by you. The approved version is kept and does not run."),
+      ? gt`Paused by you. The approved version is kept and the Bot cannot call it.`
+      : gt`Paused by you. The approved version is kept and does not run.`,
     removeBody: tool
-      ? gt(
-          "This deletes the tool and its versions. The Bot can propose it again, and the reviewer would check it again.",
-        )
-      : gt(
-          "This deletes the watcher and its versions. The Bot can propose it again, and the reviewer would check it again.",
-        ),
+      ? gt`This deletes the tool and its versions. The Bot can propose it again, and the reviewer would check it again.`
+      : gt`This deletes the watcher and its versions. The Bot can propose it again, and the reviewer would check it again.`,
   };
 }
 
@@ -160,11 +156,11 @@ function useBlockedReason() {
   return (block: BotWatcherBlock): string => {
     switch (block) {
       case "needs_terminal_access":
-        return gt("This connection cannot run code on this environment.");
+        return gt`This connection cannot run code on this environment.`;
       case "no_source":
-        return gt("The files for this version are missing or were changed on disk.");
+        return gt`The files for this version are missing or were changed on disk.`;
       case "not_reviewed":
-        return gt("The reviewer has not approved this version yet, so it cannot be run.");
+        return gt`The reviewer has not approved this version yet, so it cannot be run.`;
     }
   };
 }
@@ -175,13 +171,13 @@ function useIntervalLabel() {
     const { count, unit } = botWatcherInterval(seconds);
     switch (unit) {
       case "second":
-        return gt("every {count} s", { count });
+        return gt`every ${{ count }} s`;
       case "minute":
-        return gt("every {count} min", { count });
+        return gt`every ${{ count }} min`;
       case "hour":
-        return gt("every {count} h", { count });
+        return gt`every ${{ count }} h`;
       case "day":
-        return gt("every {count} d", { count });
+        return gt`every ${{ count }} d`;
     }
   };
 }
@@ -189,7 +185,7 @@ function useIntervalLabel() {
 function useModeLabel() {
   const gt = useGT();
   return (mode: BotWatcher["mode"]): string =>
-    mode === "events" ? gt("reports news") : gt("health check");
+    mode === "events" ? gt`reports news` : gt`health check`;
 }
 
 function ScriptOutput(props: { label: string; text: string }) {
@@ -273,8 +269,8 @@ function WatcherCard(props: {
   const places = botWatcherPlaces(props.linked, watcher.runsOn);
   const placeLabel = (place: BotWatcherRunsOn) =>
     place === "local"
-      ? gt("This environment")
-      : (props.linked.get(place as EnvironmentId) ?? gt("A linked environment"));
+      ? gt`This environment`
+      : (props.linked.get(place as EnvironmentId) ?? gt`A linked environment`);
   const dryRunShown = botWatcherDryRunOf(watcher);
   const verdict = latestReview(watcher);
   const secrets = botWatcherSecretStatus(watcher, props.secretGrants);
@@ -295,7 +291,7 @@ function WatcherCard(props: {
         type: "error",
         title: failureTitle,
         description:
-          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
       });
       return false;
     }
@@ -313,7 +309,7 @@ function WatcherCard(props: {
     );
   };
   const moveWatcher = async () => {
-    const done = await settle("move", gt("Failed to move the watcher"), () =>
+    const done = await settle("move", gt`Failed to move the watcher`, () =>
       setRunsOn({ environmentId, input: { ...base, runsOn: target } }),
     );
     if (done) setPicked(null);
@@ -333,7 +329,7 @@ function WatcherCard(props: {
   };
   const askForRevision = async () => {
     if (thread === null) return;
-    const done = await settle("revise", gt("Failed to message the Bot"), () =>
+    const done = await settle("revise", gt`Failed to message the Bot`, () =>
       startTurn({
         environmentId,
         input: {
@@ -358,8 +354,8 @@ function WatcherCard(props: {
       setNote("");
       toastManager.add({
         type: "success",
-        title: gt("Asked the Bot to revise {name}", { name: watcher.name }),
-        description: gt("A reviewer model checks the new version before it runs."),
+        title: gt`Asked the Bot to revise ${{ name: watcher.name }}`,
+        description: gt`A reviewer model checks the new version before it runs.`,
       });
     }
   };
@@ -402,7 +398,7 @@ function WatcherCard(props: {
                 if (value !== null) setPicked(value);
               }}
             >
-              <SelectTrigger size="xs" variant="ghost" aria-label={gt("Runs on")}>
+              <SelectTrigger size="xs" variant="ghost" aria-label={gt`Runs on`}>
                 <SelectValue>{(value: BotWatcherRunsOn) => placeLabel(value)}</SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -442,9 +438,7 @@ function WatcherCard(props: {
 
       {props.usedBy.length === 0 ? null : (
         <p className="text-muted-foreground text-xs break-words">
-          {gt("Used by {names}. They fail while this tool is paused or removed.", {
-            names: props.usedBy.join(", "),
-          })}
+          {gt`Used by ${{ names: props.usedBy.join(", ") }}. They fail while this tool is paused or removed.`}
         </p>
       )}
 
@@ -464,8 +458,8 @@ function WatcherCard(props: {
                 {secret.granted === null
                   ? secret.name
                   : secret.granted
-                    ? gt("{name} granted", { name: secret.name })
-                    : gt("{name} needs a grant", { name: secret.name })}
+                    ? gt`${{ name: secret.name }} granted`
+                    : gt`${{ name: secret.name }} needs a grant`}
               </Badge>
             ))}
             {secrets.some((secret) => secret.granted === false) ? (
@@ -488,7 +482,7 @@ function WatcherCard(props: {
           </div>
           {watcher.hosts === undefined || watcher.hosts.length === 0 ? null : (
             <p className="text-muted-foreground text-xs break-all">
-              {gt("Declared hosts: {hosts}", { hosts: watcher.hosts.join(", ") })}
+              {gt`Declared hosts: ${{ hosts: watcher.hosts.join(", ") }}`}
             </p>
           )}
         </div>
@@ -498,12 +492,7 @@ function WatcherCard(props: {
         <p className="text-muted-foreground text-xs">{words.inReview}</p>
       ) : state === "revising" ? (
         <p className="text-muted-foreground text-xs">
-          {gt(
-            "A new version is being reviewed. Version {hash} keeps running until it is approved.",
-            {
-              hash: shortBotWatcherHash(watcher.approvedHash ?? ""),
-            },
-          )}
+          {gt`A new version is being reviewed. Version ${{ hash: shortBotWatcherHash(watcher.approvedHash ?? "") }} keeps running until it is approved.`}
         </p>
       ) : state === "invalid" ? (
         <p className="text-destructive-foreground text-xs">
@@ -511,10 +500,7 @@ function WatcherCard(props: {
         </p>
       ) : state === "waiting" && watcher.waiting !== undefined ? (
         <p className="text-muted-foreground text-xs">
-          {gt("{place} did not answer: {reason}", {
-            place: placeLabel(watcher.runsOn),
-            reason: watcher.waiting.reason,
-          })}
+          {gt`${{ place: placeLabel(watcher.runsOn) }} did not answer: ${{ reason: watcher.waiting.reason }}`}
           {" · "}
           <RelativeTime timestamp={new Date(watcher.waiting.since).toISOString()} />
           {" · "}
@@ -551,7 +537,7 @@ function WatcherCard(props: {
               {verdict.verdict === "reject" ? <T>rejected</T> : <T>approved</T>}
             </Badge>
             <span className="text-muted-foreground">
-              {gt("version {hash}", { hash: shortBotWatcherHash(verdict.hash) })}
+              {gt`version ${{ hash: shortBotWatcherHash(verdict.hash) }}`}
               {" · "}
               {verdict.model}
               {" · "}
@@ -563,10 +549,8 @@ function WatcherCard(props: {
           {verdict.verdict === "reject" ? (
             <p className="text-muted-foreground">
               {watcher.approvedHash === undefined
-                ? gt("Nothing runs until the Bot proposes a new version.")
-                : gt("This revision was not used. Version {hash} is unchanged and keeps running.", {
-                    hash: shortBotWatcherHash(watcher.approvedHash),
-                  })}
+                ? gt`Nothing runs until the Bot proposes a new version.`
+                : gt`This revision was not used. Version ${{ hash: shortBotWatcherHash(watcher.approvedHash) }} is unchanged and keeps running.`}
             </p>
           ) : null}
         </div>
@@ -575,10 +559,7 @@ function WatcherCard(props: {
       {controls.pending && watcher.diff !== undefined ? (
         <div className="flex flex-col gap-1">
           <span className="text-muted-foreground text-xs">
-            {gt("Changed since the running version ({from} to {to})", {
-              from: shortBotWatcherHash(watcher.approvedHash ?? ""),
-              to: shortBotWatcherHash(watcher.hash),
-            })}
+            {gt`Changed since the running version (${{ from: shortBotWatcherHash(watcher.approvedHash ?? "") }} to ${{ to: shortBotWatcherHash(watcher.hash) }})`}
           </span>
           <DiffView diff={watcher.diff} />
         </div>
@@ -590,7 +571,7 @@ function WatcherCard(props: {
             render={<Button variant="ghost-muted" size="xs" className="group self-start" />}
           >
             <ChevronRightIcon aria-hidden className="group-data-panel-open:rotate-90" />
-            {gt("Source {hash}", { hash: shortBotWatcherHash(watcher.hash) })}
+            {gt`Source ${{ hash: shortBotWatcherHash(watcher.hash) }}`}
           </CollapsibleTrigger>
           <CollapsiblePanel animate={false}>
             <ScrollArea className="max-h-64">
@@ -600,7 +581,7 @@ function WatcherCard(props: {
             </ScrollArea>
             {watcher.expect === undefined ? null : (
               <p className="mt-1 text-muted-foreground text-xs">
-                {gt("Healthy when the output matches {expect}", { expect: watcher.expect })}
+                {gt`Healthy when the output matches ${{ expect: watcher.expect }}`}
               </p>
             )}
           </CollapsiblePanel>
@@ -614,7 +595,7 @@ function WatcherCard(props: {
               <T>Run once</T>
             </span>
             <Badge variant={dryRunShown.healthy ? "success" : "error"}>
-              {gt("exit {exit}", { exit: dryRunShown.exit })}
+              {gt`exit ${{ exit: dryRunShown.exit }}`}
             </Badge>
             <span className="text-muted-foreground">
               {placeLabel(dryRunShown.runsOn ?? "local")}
@@ -622,8 +603,8 @@ function WatcherCard(props: {
               <RelativeTime timestamp={dryRunShown.ranAt} />
             </span>
           </div>
-          <ScriptOutput label={gt("Output")} text={dryRunShown.stdout} />
-          <ScriptOutput label={gt("Errors")} text={dryRunShown.stderr} />
+          <ScriptOutput label={gt`Output`} text={dryRunShown.stdout} />
+          <ScriptOutput label={gt`Errors`} text={dryRunShown.stderr} />
           {dryRunShown.stdout.length === 0 && dryRunShown.stderr.length === 0 ? (
             <span className="text-muted-foreground text-xs">
               <T>It printed nothing.</T>
@@ -636,7 +617,7 @@ function WatcherCard(props: {
         {showsMove ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-muted-foreground text-xs">
-              {gt("Moving to {place} needs a run there first.", { place: placeLabel(target) })}
+              {gt`Moving to ${{ place: placeLabel(target) }} needs a run there first.`}
             </span>
             <Button
               size="xs"
@@ -715,8 +696,8 @@ function WatcherCard(props: {
             size="sm"
             rows={3}
             value={note}
-            aria-label={gt("What should the Bot change?")}
-            placeholder={gt("What should the Bot change?")}
+            aria-label={gt`What should the Bot change?`}
+            placeholder={gt`What should the Bot change?`}
             onChange={(event) => setNote(event.target.value)}
           />
           <div className="flex items-center justify-end gap-1.5">
@@ -739,8 +720,8 @@ function WatcherCard(props: {
       <div className="flex items-center justify-between gap-2">
         <span className="text-muted-foreground text-xs">
           {watcher.approvedHash === undefined
-            ? gt("No version approved yet.")
-            : gt("Approved version {hash}", { hash: shortBotWatcherHash(watcher.approvedHash) })}
+            ? gt`No version approved yet.`
+            : gt`Approved version ${{ hash: shortBotWatcherHash(watcher.approvedHash) }}`}
         </span>
         <Button
           size="xs"
@@ -755,15 +736,13 @@ function WatcherCard(props: {
       <AlertDialog open={confirmingRemove} onOpenChange={setConfirmingRemove}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>{gt("Remove {name}?", { name: watcher.name })}</AlertDialogTitle>
+            <AlertDialogTitle>{gt`Remove ${{ name: watcher.name }}?`}</AlertDialogTitle>
             <AlertDialogDescription>
               {words.removeBody}
               {props.usedBy.length === 0 ? null : (
                 <>
                   {" "}
-                  {gt("These watchers use it and will fail until it is back: {names}.", {
-                    names: props.usedBy.join(", "),
-                  })}
+                  {gt`These watchers use it and will fail until it is back: ${{ names: props.usedBy.join(", ") }}.`}
                 </>
               )}
             </AlertDialogDescription>
@@ -846,7 +825,7 @@ export function BotWatchersView(props: { threadRef: ScopedThreadRef }) {
         <Button
           variant="ghost-muted"
           size="icon-xs"
-          aria-label={gt("Refresh watchers and tools")}
+          aria-label={gt`Refresh watchers and tools`}
           disabled={watchers.isPending}
           onClick={() => {
             watchers.refresh();
