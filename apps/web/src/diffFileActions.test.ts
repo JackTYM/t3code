@@ -45,6 +45,20 @@ describe("openDiffFilePrimaryAction", () => {
     );
   });
 
+  it("keeps a literal tilde folder inside the repository when opening in the editor", () => {
+    const openInEditor = vi.fn();
+
+    openDiffFilePrimaryAction({
+      threadRef: null,
+      filePath: "~/notes.txt",
+      activeCwd: "/home/alex/repo",
+      openFile: vi.fn(),
+      openInEditor,
+    });
+
+    expect(openInEditor).toHaveBeenCalledExactlyOnceWith("/home/alex/repo/~/notes.txt");
+  });
+
   it("opens repository-relative diff files from a nested project", () => {
     const openInEditor = vi.fn();
     const openFile = vi.fn();
