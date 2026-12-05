@@ -30,17 +30,28 @@ function compactJson(value: unknown): string {
 }
 
 /**
+ * Claude Code may add `[Image source: ...]` text blocks after the JSON when a script viewed
+ * pictures; the result is one compact line, so the first line is the fallback.
+ */
+function parseResult(text: string): unknown {
+  for (const candidate of [text, text.split("\n", 1)[0] ?? ""]) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // Try the next reading.
+    }
+  }
+  return undefined;
+}
+
+/**
  * The result is JSON the model reads; people read the outcome and the list of inner calls the
  * script made, so each call shows what was decided and what happened.
  */
 export function formatCodeModeOutput(text: string): string | null {
   if (!text.trimStart().startsWith("{")) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
+  const parsed = parseResult(text);
+  if (parsed === undefined) return null;
   const result = Option.getOrNull(decodeResult(parsed));
   if (result === null) return null;
 

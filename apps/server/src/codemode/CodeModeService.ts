@@ -18,13 +18,23 @@ import type { Approval } from "../mcp/McpClientInput.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { threadWorkspaceRoot } from "../project/threadWorkspaceRoot.ts";
+import type * as ServerConfig from "../config.ts";
 import type * as ProcessRunner from "../processRunner.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
+import { makeFileChangeRecorder } from "./FileChangeRecorder.ts";
 import { makeHostTools } from "./hostTools.ts";
 import { CODE_MODE_LIMITS, type CodeModeLimits } from "./limits.ts";
+import { CodeModeMcpBridge } from "./mcp/McpToolBridge.ts";
+import {
+  makeMediaCollector,
+  MEDIA_LIMITS,
+  summarizeImages,
+  type MediaAttachment,
+} from "./media.ts";
 import { clipText, makePermissionBridge } from "./PermissionBridge.ts";
+import { makeShellPathCheck } from "./shellPaths.ts";
 
 /** How the bridge asks a person. The MCP handler builds it from McpClientInput.askApproval; tests pass a fake. */
 export interface CodeModeApprover {
@@ -42,6 +52,12 @@ export interface CodeModeRunInput {
   readonly approver: CodeModeApprover;
 }
 
+/** The script's result, and the pictures it viewed: those travel as image blocks beside the JSON. */
+export interface CodeModeRunOutput {
+  readonly result: CodeModeScriptResult;
+  readonly media: ReadonlyArray<MediaAttachment>;
+}
+
 /** The thread, its workspace, or the run is gone: nothing was executed. Mapped to OrchestratorMcpFailure by the handler. */
 export class CodeModeUnavailableError extends Schema.TaggedError<CodeModeUnavailableError>()(
   "CodeModeUnavailableError",
@@ -54,17 +70,19 @@ export class CodeModeService extends Context.Service<
     /** Runs one script. A script that fails, is denied, or times out is a RESULT (`ok: false`), not an error. */
     readonly run: (
       input: CodeModeRunInput,
-    ) => Effect.Effect<CodeModeScriptResult, CodeModeUnavailableError>;
+    ) => Effect.Effect<CodeModeRunOutput, CodeModeUnavailableError>;
   }
 >()("t3/codemode/CodeModeService") {}
 
 type Requirements =
   | ThreadManagementService.ThreadManagementService
+  | CodeModeMcpBridge
   | ProjectService.ProjectService
   | WorkspaceFolders.WorkspaceFolders
   | WorkspaceFileSystem.WorkspaceFileSystem
   | WorkspaceEntries.WorkspaceEntries
   | ProcessRunner.ProcessRunner
+  | ServerConfig.ServerConfig
   | FileSystem.FileSystem
   | Path.Path;
 
@@ -198,7 +216,15 @@ export const make = Effect.fn("CodeModeService.make")(function* (
   const run = Effect.fn("CodeModeService.run")(function* (input: CodeModeRunInput) {
     const threads = yield* ThreadManagementService.ThreadManagementService;
     const { roots, shell } = yield* workspace(input.threadId);
-    const tools = yield* makeTools({ roots });
+    const media = yield* makeMediaCollector();
+    const onFileChange = yield* makeFileChangeRecorder({
+      threadId: input.threadId,
+      runId: shell.activeRunId,
+    });
+    const hostTools = yield* makeTools({ roots, media, onFileChange });
+    const mcp = yield* (yield* CodeModeMcpBridge).attach({ threadId: input.threadId });
+    // A host tool wins a name clash, so a server can never stand in for `read` or `bash`.
+    const tools = { ...mcp.tools, ...hostTools };
 
     // A failed read keeps the last modes seen: they are what the person last chose.
     const lastModes = yield* Ref.make({
@@ -222,6 +248,8 @@ export const make = Effect.fn("CodeModeService.make")(function* (
       approver: input.approver,
       currentModes,
       readOnlySandbox: false,
+      pathsInside: yield* makeShellPathCheck(roots),
+      mcp,
     });
     const runtime = CodeMode.make({
       tools,
@@ -245,6 +273,7 @@ export const make = Effect.fn("CodeModeService.make")(function* (
           threadId: input.threadId,
           n: call.n,
           tool: call.tool,
+          ...(call.target === undefined ? {} : { target: call.target }),
           access: call.access,
           decision: call.decision,
           status: call.status,
@@ -255,6 +284,7 @@ export const make = Effect.fn("CodeModeService.make")(function* (
         threadId: input.threadId,
         ok: Exit.isSuccess(exit) && exit.value?.ok === true,
         calls: calls.length,
+        mcpServers: mcp.servers.length,
         durationMs: yield* elapsed,
       });
     });
@@ -271,7 +301,15 @@ export const make = Effect.fn("CodeModeService.make")(function* (
     const allCalls = yield* bridge.calls;
     const listed = allCalls.slice(0, limits.callsListed);
 
+    const attachments = yield* media.attachments;
+    // Pictures share the budget of a tool result with the JSON, so the JSON gets less.
+    const resultCap =
+      attachments.length === 0
+        ? limits.resultBytes
+        : Math.min(limits.resultBytes, MEDIA_LIMITS.resultBytesWithImages);
+
     const shared = {
+      ...(attachments.length === 0 ? {} : { images: summarizeImages(attachments) }),
       ...(outcome?.logs === undefined ? {} : { logs: outcome.logs }),
       ...(outcome?.truncated === undefined ? {} : { truncated: outcome.truncated }),
       calls: listed,
@@ -279,17 +317,20 @@ export const make = Effect.fn("CodeModeService.make")(function* (
       durationMs,
     };
     if (outcome === undefined) {
-      return fitResult(
-        {
-          ok: false,
-          error: {
-            kind: "MemoryLimitExceeded",
-            message: `The script used more than ${Math.round(limits.heapGrowthBytes / 1024 / 1024)} MB of memory and was stopped. Process the data in smaller pieces.`,
+      return {
+        result: fitResult(
+          {
+            ok: false,
+            error: {
+              kind: "MemoryLimitExceeded",
+              message: `The script used more than ${Math.round(limits.heapGrowthBytes / 1024 / 1024)} MB of memory and was stopped. Process the data in smaller pieces.`,
+            },
+            ...shared,
           },
-          ...shared,
-        },
-        limits.resultBytes,
-      );
+          resultCap,
+        ),
+        media: attachments,
+      };
     }
     const result: CodeModeScriptResult = outcome.ok
       ? {
@@ -299,7 +340,7 @@ export const make = Effect.fn("CodeModeService.make")(function* (
           ...shared,
         }
       : { ok: false, error: outcome.error, ...shared };
-    return fitResult(result, limits.resultBytes);
+    return { result: fitResult(result, resultCap), media: attachments };
   }, Effect.provideContext(context));
 
   return CodeModeService.of({ run });

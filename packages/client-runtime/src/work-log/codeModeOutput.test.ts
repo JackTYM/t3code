@@ -102,4 +102,11 @@ describe("formatCodeModeOutput", () => {
   ])("returns null for %j", (text) => {
     expect(formatCodeModeOutput(text)).toBeNull();
   });
+
+  it("still reads the result when Claude Code adds image notes after the JSON", () => {
+    const result = JSON.stringify({ ok: true, value: 1, calls: [], durationMs: 5 });
+    expect(formatCodeModeOutput(`${result}\n[Image source: /tmp/a.png]`)).toBe(
+      ["Succeeded in 5ms", "Result: 1"].join("\n"),
+    );
+  });
 });

@@ -11,10 +11,16 @@ import * as Path from "effect/Path";
 import * as ProcessRunner from "../processRunner.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
+import { CONTENT_SEARCH_MAX_MATCHES_PER_FILE } from "../workspace/WorkspaceSearchIndex.ts";
 import { runBash } from "./bash.ts";
 import { displayPath, resolveWithinRoots } from "./containment.ts";
+import type { FileChangeSink } from "./FileChangeRecorder.ts";
+import { buildFileDiff } from "./fileDiff.ts";
 import { HOST_TOOL_SPECS } from "./hostToolSpecs.ts";
 import { CODE_MODE_LIMITS as LIMITS } from "./limits.ts";
+import type { MediaCollector } from "./media.ts";
+import { globQueryFor, grepScopeFor } from "./searchScope.ts";
+import { makeViewTool } from "./viewTool.ts";
 
 export interface HostToolOptions {
   /**
@@ -24,6 +30,10 @@ export interface HostToolOptions {
   readonly roots: readonly [string, ...ReadonlyArray<string>];
   /** Environment for `bash`; undefined = the server's. */
   readonly environment?: NodeJS.ProcessEnv | undefined;
+  /** Where `tools.view` keeps the pictures the script looked at, for the end of the run. */
+  readonly media: MediaCollector;
+  /** Told after every successful write and edit; the timeline row for it. Never fails. */
+  readonly onFileChange?: FileChangeSink | undefined;
 }
 
 type ToolInput<Name extends CodeModeToolName> = (typeof HOST_TOOL_SPECS)[Name]["input"]["Type"];
@@ -42,6 +52,7 @@ export const HOST_TOOL_CATALOG = CodeMode.make({
     bash: Tool.make({ ...HOST_TOOL_SPECS.bash, execute: () => Effect.die("catalog only") }),
     write: Tool.make({ ...HOST_TOOL_SPECS.write, execute: () => Effect.die("catalog only") }),
     edit: Tool.make({ ...HOST_TOOL_SPECS.edit, execute: () => Effect.die("catalog only") }),
+    view: Tool.make({ ...HOST_TOOL_SPECS.view, execute: () => Effect.die("catalog only") }),
   },
 }).catalog;
 
@@ -250,28 +261,39 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
       const pattern = normalizeGlob(input.pattern);
       const scopes = yield* searchScopes(input.path, false);
       const matches: Array<string> = [];
-      let truncated = false;
+      let overflowed = false;
+      let indexCapped = false;
       for (const scope of scopes) {
         const found = yield* workspaceEntries
           .search({
             cwd: scope.root,
-            query: scope.directory === "." ? pattern : `${scope.directory}/${pattern}`,
-            limit,
+            query: globQueryFor(scope.directory, pattern),
+            // The index reads `*` as `**`, so a single-level pattern has more candidates than
+            // matches; take its largest page and filter exactly here.
+            limit: LIMITS.globMaxLimit,
             kind: "file",
           })
           .pipe(Effect.mapError((error) => toolError(error.message)));
-        truncated ||= found.truncated;
+        indexCapped ||= found.truncated;
         for (const entry of found.entries) {
           const relative = withinScope(entry.path, scope);
           if (relative === undefined || !matchesGlobPattern(relative, pattern)) continue;
           if (matches.length >= limit) {
-            truncated = true;
+            overflowed = true;
             break;
           }
           matches.push(show(path.join(scope.root, entry.path)));
         }
       }
-      return { matches, truncated };
+      return {
+        matches,
+        truncated: overflowed || indexCapped,
+        ...(indexCapped && !overflowed
+          ? {
+              note: `The file index may be incomplete or capped at ${LIMITS.globMaxLimit} candidates for this pattern, so more files may match. Use a longer folder path or a more specific pattern.`,
+            }
+          : {}),
+      };
     }),
   });
 
@@ -296,23 +318,24 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
         readonly line: number;
         readonly text: string;
       }> = [];
-      let truncated = false;
-      let searchCapped = false;
+      let stoppedEarly = false;
       let regexFallbackError: string | undefined;
       for (const scope of scopes) {
+        const contentScope = grepScopeFor(scope, fileGlob);
         const found = yield* workspaceEntries
           .searchContents({
             cwd: scope.root,
             query: input.pattern,
-            // Filters below drop hits after the cap, so ask for as many as the service allows.
+            // The scope narrows the search itself; what it leaves in (wildcarded names, a glob
+            // wider than node's) is dropped below, so ask for as many as the service allows.
             limit: LIMITS.grepMaxLimit,
             caseSensitive: input.ignoreCase !== true,
             wholeWord: input.wholeWord === true,
             useRegex: input.regex === true,
+            ...(contentScope === undefined ? {} : { scope: contentScope }),
           })
           .pipe(Effect.mapError((error) => toolError(error.message)));
-        truncated ||= found.truncated;
-        searchCapped ||= found.truncated;
+        stoppedEarly ||= found.truncated;
         regexFallbackError ??= found.regexFallbackError;
         for (const match of found.matches) {
           const relative = withinScope(match.path, scope);
@@ -345,23 +368,22 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
       );
       const kept = hits.filter((hit) => contained.has(absoluteOf(hit)));
 
-      const extra = {
-        truncated,
-        ...(regexFallbackError === undefined ? {} : { regexFallbackError }),
-        // The index search has no path or glob filter, so those apply after its cap.
-        ...(searchCapped && (input.path !== undefined || input.glob !== undefined)
+      // The note is for a stop the caller's own limit does not explain.
+      const stopNote = (shown: number) =>
+        stoppedEarly && shown <= limit
           ? {
-              note: `The search stopped at its ${LIMITS.grepMaxLimit}-match limit across the whole workspace before path and glob were applied, so matches there may be missing. Use a more specific pattern.`,
+              note: `The search stopped early (at ${LIMITS.grepMaxLimit} matches or its time budget), so more matches may exist. Narrow it with path, glob or a more specific pattern.`,
             }
-          : {}),
-      };
+          : {};
+      const fallback = regexFallbackError === undefined ? {} : { regexFallbackError };
 
       if (outputMode === "files") {
         const files = [...new Set(kept.map((hit) => show(absoluteOf(hit))))];
         return {
           files: files.slice(0, limit),
-          ...extra,
-          truncated: truncated || files.length > limit,
+          ...fallback,
+          truncated: stoppedEarly || files.length > limit,
+          ...stopNote(files.length),
         };
       }
       if (outputMode === "count") {
@@ -370,7 +392,23 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
           const key = show(absoluteOf(hit));
           counts[key] = (counts[key] ?? 0) + 1;
         }
-        return { counts, ...extra };
+        // The index stops reading a file at its per-file cap without saying so, so a count that
+        // reaches it is a floor.
+        const capped = Object.values(counts).some(
+          (count) => count >= CONTENT_SEARCH_MAX_MATCHES_PER_FILE,
+        );
+        return {
+          counts,
+          ...fallback,
+          truncated: stoppedEarly || capped,
+          ...(stoppedEarly
+            ? stopNote(0)
+            : capped
+              ? {
+                  note: `A file's count stops at ${CONTENT_SEARCH_MAX_MATCHES_PER_FILE} matches, so a count of ${CONTENT_SEARCH_MAX_MATCHES_PER_FILE} means at least that many.`,
+                }
+              : {}),
+        };
       }
 
       const listed = kept.slice(0, limit);
@@ -403,7 +441,12 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
           ...(after === undefined || after.length === 0 ? {} : { after }),
         };
       });
-      return { matches, ...extra, truncated: truncated || kept.length > limit };
+      return {
+        matches,
+        ...fallback,
+        truncated: stoppedEarly || kept.length > limit,
+        ...stopNote(kept.length),
+      };
     }),
   });
 
@@ -427,7 +470,10 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
 
   const write = Tool.make({
     ...HOST_TOOL_SPECS.write,
-    execute: Effect.fn("codemode.write")(function* (input: ToolInput<"write">) {
+    execute: Effect.fn("codemode.write")(function* (
+      input: ToolInput<"write">,
+      context: Tool.ToolContext,
+    ) {
       const bytes = Buffer.byteLength(input.contents);
       if (bytes > LIMITS.writeMaxBytes) {
         return yield* toolError(
@@ -437,35 +483,65 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
       const resolved = yield* resolve(input.path);
       const shown = show(resolved.absolutePath);
       if (resolved.relativePath === ".") return yield* toolError(`${shown} is a directory.`);
-      return yield* fileLocks.withLock(
+      const changed = yield* fileLocks.withLock(
         resolved.realPath,
         Effect.gen(function* () {
           const created = !(yield* fileSystem
             .exists(resolved.absolutePath)
             .pipe(Effect.orElseSucceed(() => false)));
-          yield* workspaceFileSystem
-            .writeFile({
-              cwd: resolved.root,
-              relativePath: serviceRelativePath(resolved.relativePath),
-              contents: input.contents,
-            })
-            .pipe(Effect.mapError((error) => describeFileError(error, shown)));
+          // An unreadable, binary or oversized old file has no diff to show, only the file name.
+          const before = created
+            ? { known: true as const, text: undefined }
+            : yield* readText(resolved, shown).pipe(
+                Effect.map((file) =>
+                  file.truncated
+                    ? { known: false as const }
+                    : { known: true as const, text: file.contents },
+                ),
+                Effect.orElseSucceed(() => ({ known: false as const })),
+              );
+          // The row belongs to the write: a stop between them would leave a changed file with no
+          // timeline entry. Rewriting identical text changed nothing, so it gets no row.
+          yield* Effect.uninterruptible(
+            Effect.gen(function* () {
+              yield* workspaceFileSystem
+                .writeFile({
+                  cwd: resolved.root,
+                  relativePath: serviceRelativePath(resolved.relativePath),
+                  contents: input.contents,
+                })
+                .pipe(Effect.mapError((error) => describeFileError(error, shown)));
+              if (options.onFileChange === undefined) return;
+              if (before.known && before.text === input.contents) return;
+              yield* options.onFileChange({
+                key: context.key,
+                fileName: shown,
+                diff: before.known
+                  ? buildFileDiff({ fileName: shown, before: before.text, after: input.contents })
+                  : undefined,
+              });
+            }),
+          );
           return { path: shown, bytes, created };
         }),
       );
+      return changed;
     }),
   });
 
   const edit = Tool.make({
     ...HOST_TOOL_SPECS.edit,
-    execute: Effect.fn("codemode.edit")(function* (input: ToolInput<"edit">) {
+    execute: Effect.fn("codemode.edit")(function* (
+      input: ToolInput<"edit">,
+      context: Tool.ToolContext,
+    ) {
       if (input.oldString === "") return yield* toolError("oldString must not be empty.");
       if (input.oldString === input.newString) {
         return yield* toolError("oldString and newString are identical; nothing to change.");
       }
       const resolved = yield* resolve(input.path);
       const shown = show(resolved.absolutePath);
-      return yield* fileLocks.withLock(
+      const changed = yield* fileLocks.withLock(
         resolved.realPath,
         Effect.gen(function* () {
           const file = yield* readText(resolved, shown);
@@ -499,18 +575,33 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
               : contents.slice(0, indexes[0]) +
                 input.newString +
                 contents.slice((indexes[0] ?? 0) + input.oldString.length);
-          yield* workspaceFileSystem
-            .writeFile({
-              cwd: resolved.root,
-              relativePath: serviceRelativePath(resolved.relativePath),
-              contents: replaced,
-            })
-            .pipe(Effect.mapError((error) => describeFileError(error, shown)));
+          // The row belongs to the write: a stop between them would leave a changed file with no
+          // timeline entry.
+          yield* Effect.uninterruptible(
+            Effect.gen(function* () {
+              yield* workspaceFileSystem
+                .writeFile({
+                  cwd: resolved.root,
+                  relativePath: serviceRelativePath(resolved.relativePath),
+                  contents: replaced,
+                })
+                .pipe(Effect.mapError((error) => describeFileError(error, shown)));
+              if (options.onFileChange === undefined) return;
+              yield* options.onFileChange({
+                key: context.key,
+                fileName: shown,
+                diff: buildFileDiff({ fileName: shown, before: contents, after: replaced }),
+              });
+            }),
+          );
           return { path: shown, replacements: input.replaceAll === true ? indexes.length : 1 };
         }),
       );
+      return changed;
     }),
   });
 
-  return { read, glob, grep, bash, write, edit } satisfies HostTools;
+  const view = yield* makeViewTool({ roots, media: options.media });
+
+  return { read, glob, grep, bash, write, edit, view } satisfies HostTools;
 });

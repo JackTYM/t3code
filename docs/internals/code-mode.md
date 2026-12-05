@@ -1,6 +1,6 @@
 # Code Mode permissions
 
-Code Mode gives Claude one MCP tool, `execute_script`, and turns its built-in file and shell tools off. User guide: [Code Mode](../user/providers-claude.md#code-mode-experimental). This page records why the permission design is shaped the way it is.
+Code Mode gives Claude one MCP tool, `execute_script`, and turns its built-in file and shell tools off, except Read for PDFs. User guide: [Code Mode](../user/providers-claude.md#code-mode-experimental). This page records why the permission design is shaped the way it is.
 
 ## Enforcement lives in the `tool.before` hook, not in Claude's permission system
 
@@ -20,9 +20,17 @@ An approval card is matched to its elicitation by message text, and only a handf
 
 Policy answers "may this kind of call run in this mode". Containment answers "where". `read`, `glob`, `grep`, `write`, and `edit` can only reach the thread's workspace roots in every mode, symlink escapes included, because Full access is a statement about approval prompts and not an invitation to read outside the project. `bash` cannot be contained, so its working directory is confined and the approved command is the unit of trust. There is no command denylist. `bash` runs with the server's environment minus its `T3CODE_` and `VITE_` keys, as the integrated terminal does, and not the Claude instance's, so a provider's API keys and base URL never reach a script's commands.
 
+## Read-only commands are parsed, not sandboxed
+
+`bash` asks in the modes that do not allow everything, but `ls` and `git status` asking in Supervised would make Code Mode noisier than the built-in Bash it replaces. `readOnlyShell.ts` decides which commands skip the question. It is a parser with a fixed grammar and a fixed program and flag table, not a denylist: anything it does not recognize is not read-only and asks. Unknown flags ask because tools accept abbreviations (`git diff --ext` is `--ext-diff`, which runs a program), so options are matched whole against what is listed. `2>&1` and `2>/dev/null` are the only redirects, since neither names a file.
+
+The parser sees spellings, not the disk. A link inside the workspace can lead out, so the bridge resolves every argument that could be a file through links (`shellPaths.ts`) before it allows the command, and a failed check falls back to the normal approval card instead of denying. The same check applies the server-internal refusal `tools.read` has: a command that names the secrets directory or a state database, or walks a folder that holds them (`rg` and `find` with no path walk the working folder), asks. `git diff`, `show` and `log -p` read the whole repository, not the paths named, so they run unasked only when scoped (`--relative` or `-- <path>`) or when the repository's top is inside the workspace; `rev:path` and pathspec magic are refused outright because git resolves them from the repository root. Plan mode and a read-only sandbox still deny shell, even for these commands.
+
+What this does not prove: a git config the user wrote (`core.fsmonitor`, `diff.external`) can still run a program under `git status` or `git diff`, a FIFO or huge folder in the workspace can make an allowed `cat` or `rg` slow until the timeout, and `git status` may refresh `.git/index`. Growing the tables needs adversarial tests for the new entry.
+
 ## What Claude's own rules no longer see
 
-Claude's deny rules and `PreToolUse` hooks apply to the built-ins only, so they do not run for an inner call. The policy asks per call instead, and a write to a file that later runs commands (`.claude/`, `.mcp.json`, git hooks, editor tasks, workflows, package manifests, shell startup files) asks even in the modes that allow edits, because a silent write there is a shell command nobody approved. The bridge reads the thread's own modes, not the mode Claude settled on, so where they differ the adapter keeps the built-ins and turns `execute_script` off instead: a read-only sandbox, and a full-access thread whose managed settings disable bypass.
+Claude's deny rules and `PreToolUse` hooks apply to the built-ins only, so they do not run for an inner call. T3's own Read guard is the exception, and the adapter's `mcp_call` path applies deny rules itself. The policy asks per call instead, and a write to a file that later runs commands (`.claude/`, `.mcp.json`, git hooks, editor tasks, workflows, package manifests, shell startup files) asks even in the modes that allow edits, because a silent write there is a shell command nobody approved. The bridge reads the thread's own modes, not the mode Claude settled on, so where they differ the adapter keeps the built-ins and turns `execute_script` off instead: a read-only sandbox, and a full-access thread whose managed settings disable bypass.
 
 ## The interpreter shares the server's heap
 
@@ -31,3 +39,23 @@ The library caps time, call count and output, not memory, and a script that only
 ## The setting is server-wide
 
 `codeMode.enabled` is one server setting read when a session's MCP credential is issued, and the credential is re-issued when it changes. A per-thread control would need a thread field, an event, a projection column, a migration, and a composer control on every client. The capability is issued only to adapters that declare `tools.supportsCodeMode`, which is the per-provider decision: an adapter that cannot turn its own tools off would just get an extra tool. If the settings or the adapter capabilities cannot be read, no capability is issued and the built-ins stay on.
+
+## `search` is allowed without a row
+
+The interpreter's own `search("keyword")` lookup reaches the bridge as a call named `search`. It reads tool signatures and touches no file, command or network, so the bridge returns early: no approval, no entry in the call list, one audit line. Giving it a row would widen the closed `CodeModeCall.tool` set that older clients decode, and a script that browses would fill the row list with lookups. Only the exact name `search` is exempt; anything else unknown still fails closed.
+
+## Pictures and PDFs
+
+Interpreter values are JSON, so image bytes cannot ride a script's return value. `tools.view` puts them in a per-run host collector, and the handler hands the collector's contents to `registerToolkit`'s `content` mapper, which emits the JSON as block 0 and each picture as an MCP image block. A mapped tool has no `structuredContent` or `outputSchema`, so consumers read block 0. Claude Code may append `[Image source: ...]` text blocks, which is why the client formatter falls back to the first line.
+
+Read stays on for PDFs, because its native document blocks have no script equivalent. `disallowedTools` is all-or-nothing per tool, so a `PreToolUse` hook is the gate (`claudeCodeModeReadGuard.ts`): it allows only a `.pdf` inside the thread's folders. It has to be a hook because `canUseTool` does not run in `bypassPermissions`, and it is registered with `onFailure: "block"` so a hook that throws fails closed. The guard's roots include the attachments directory; `tools.view`'s do not.
+
+## Per-edit timeline rows
+
+`tools.write` and `tools.edit` tell a sink after each successful change, and the sink dispatches the internal `file_change.record` command, which commits a `file_change` item as it happens, so an interrupted script keeps the rows of files it already changed. The event sink places each new item at the end of its run, so rows follow the script's own row in commit order. Files changed by `tools.bash` produce no row. The command is internal so no client can add a change to the history that did not happen.
+
+## Third-party MCP tools go through the CLI, and T3 decides
+
+Calls use the CLI's own connections via `mcp_call`, not a T3 MCP client: claude.ai connectors and OAuth servers are unreachable to any other client, and stdio servers are stateful and must stay single. The CLI reports no tool schemas, so tools are schema-less and the model learns arguments from its own tool list or the server's error. `check_permissions` is deliberately not used (it would double the prompt and old CLIs ignore it); the gate is T3's bridge plus the adapter's conservative refusal when a Claude deny rule might cover the tool.
+
+`readOnlyHint` is a server's claim, trust-gated by Claude's ask and deny rules, not a security boundary, so it skips the card only for a tool that is not also `destructiveHint` or `openWorldHint`: a script can hand a read-only tool that reaches the internet a file's contents. The policy decides on the target, the modes and those hints only, and never reads a result or a description, so a tool cannot talk its way past an approval. Tools marked app-only are hidden because the adapter facade does not hide them. Names `read`, `glob`, `grep`, `bash`, `write`, `edit`, `view`, `search` and `mcp_servers` are reserved, and a host tool wins a name clash.

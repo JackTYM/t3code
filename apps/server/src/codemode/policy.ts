@@ -1,5 +1,8 @@
 import type { CodeModeToolName, ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
 
+import { CODE_MODE_LIMITS as LIMITS } from "./limits.ts";
+import { analyzeShellCommand } from "./readOnlyShell.ts";
+
 export type ToolAccess = "read" | "write" | "shell";
 
 export const accessOf = (tool: CodeModeToolName): ToolAccess => {
@@ -7,6 +10,7 @@ export const accessOf = (tool: CodeModeToolName): ToolAccess => {
     case "read":
     case "glob":
     case "grep":
+    case "view":
       return "read";
     case "write":
     case "edit":
@@ -25,12 +29,27 @@ export interface PolicyContext {
 
 export type PolicyDecision =
   | { readonly kind: "allow" }
+  /** A command proven read-only by its shape; allowed once its argument paths are checked on disk. */
+  | {
+      readonly kind: "allow-if-inside";
+      readonly paths: ReadonlyArray<string>;
+      /** See `analyzeShellCommand`: the repository the command reads must itself be inside the workspace. */
+      readonly repoWide: boolean;
+      readonly cwd?: string;
+      readonly question: string;
+    }
   | { readonly kind: "ask"; readonly question: string }
   | { readonly kind: "deny"; readonly reason: string };
 
+export type SettledDecision = Exclude<PolicyDecision, { readonly kind: "allow-if-inside" }>;
+
+/** A failed path check asks instead of denying: the shape was fine, only the arguments were doubtful. */
+export const settleInside = (
+  decision: Extract<PolicyDecision, { readonly kind: "allow-if-inside" }>,
+  inside: boolean,
+): SettledDecision => (inside ? { kind: "allow" } : { kind: "ask", question: decision.question });
+
 const SUMMARY_MAX_CHARS = 120;
-// The approval shows a command whole, so one this long cannot be reviewed and is refused instead.
-const REVIEWABLE_COMMAND_MAX_CHARS = 4_000;
 const CONTENT_PREVIEW_CHARS = 600;
 
 const record = (input: unknown): Readonly<Record<string, unknown>> =>
@@ -61,7 +80,7 @@ const escapeCharacter = (character: string): string =>
   `\\u{${(character.codePointAt(0) ?? 0).toString(16)}}`;
 
 /** Shows every character the person could otherwise not see; newlines and tabs stay when `keepLayout`. */
-const revealed = (value: string, keepLayout: boolean): string =>
+export const revealed = (value: string, keepLayout: boolean): string =>
   [...value.replace(/\r\n/g, "\n")]
     .map((character) => {
       if (keepLayout && (character === "\n" || character === "\t")) return character;
@@ -71,7 +90,7 @@ const revealed = (value: string, keepLayout: boolean): string =>
     })
     .join("");
 
-const oneLine = (value: string): string => {
+export const oneLine = (value: string): string => {
   // Control characters (newlines, tabs, escapes) would break the single-line card and log row.
   const flat = revealed(value, false).replace(/ {2,}/g, " ").trim();
   // Counted by code point so a surrogate pair is never cut in half.
@@ -81,12 +100,23 @@ const oneLine = (value: string): string => {
     : `${points.slice(0, SUMMARY_MAX_CHARS - 1).join("")}…`;
 };
 
+/** The library's own tool lookup, as `tool.before` names it; namespaced tools never use this name. */
+export const isSearchCall = (name: string): boolean => name === "search";
+
+export const summarizeSearch = (input: unknown): string => {
+  const fields = record(input);
+  const query = text(fields.query).trim() || "(browse)";
+  const namespace = text(fields.namespace).trim();
+  return oneLine(namespace === "" ? query : `${query} in ${namespace}`);
+};
+
 export const summarizeCall = (tool: CodeModeToolName, input: unknown): string => {
   const fields = record(input);
   switch (tool) {
     case "read":
     case "write":
     case "edit":
+    case "view":
       return oneLine(text(fields.path));
     case "glob": {
       const scope = text(fields.path);
@@ -127,6 +157,7 @@ const approvalQuestion = (tool: CodeModeToolName, input: unknown): string => {
     case "read":
     case "glob":
     case "grep":
+    case "view":
       return summarizeCall(tool, input);
   }
 };
@@ -191,8 +222,8 @@ export const decide = (
     };
   }
   if (context.runtimeMode === "full-access") return { kind: "allow" };
-  // `auto` mirrors Claude's acceptEdits: edits pass, shell asks because its classifier is out of
-  // reach. A protected file still asks, because writing it is how a later command gets planted.
+  // `auto` mirrors Claude's acceptEdits: edits pass, and shell asks unless it is provably read-only, because
+  // the classifier is out of reach. A protected file still asks, because writing it is how a later command gets planted.
   if (
     access === "write" &&
     context.runtimeMode !== "approval-required" &&
@@ -200,14 +231,27 @@ export const decide = (
   ) {
     return { kind: "allow" };
   }
-  if (
-    call.tool === "bash" &&
-    text(record(call.input).command).length > REVIEWABLE_COMMAND_MAX_CHARS
-  ) {
-    return {
-      kind: "deny",
-      reason: `The command is longer than ${REVIEWABLE_COMMAND_MAX_CHARS} characters, too long for the user to review. Split it, or put it in a script file with tools.write and run that.`,
-    };
+  if (call.tool === "bash") {
+    const command = text(record(call.input).command);
+    if (command.length > LIMITS.bashReviewableMaxChars) {
+      return {
+        kind: "deny",
+        reason: `The command is longer than ${LIMITS.bashReviewableMaxChars} characters, too long for the user to review. Split it, or put it in a script file with tools.write and run that.`,
+      };
+    }
+    const question = approvalQuestion("bash", call.input);
+    const verdict = analyzeShellCommand(command);
+    if (verdict.readOnly) {
+      const cwd = text(record(call.input).cwd);
+      return {
+        kind: "allow-if-inside",
+        paths: verdict.paths,
+        repoWide: verdict.repoWide,
+        ...(cwd === "" ? {} : { cwd }),
+        question,
+      };
+    }
+    return { kind: "ask", question };
   }
   return { kind: "ask", question: approvalQuestion(call.tool, call.input) };
 };

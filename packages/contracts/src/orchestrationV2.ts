@@ -4339,6 +4339,20 @@ const OrchestrationV2InternalCommand = Schema.Union([
       }),
     ),
   }),
+  /**
+   * Records one file a Code Mode script changed, as the row the agent's own Edit would have
+   * made. Internal so no client can add a change to the history that did not happen.
+   */
+  Schema.Struct({
+    type: Schema.Literal("file_change.record"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    nodeId: NodeId,
+    turnItemId: TurnItemId,
+    fileName: TrimmedNonEmptyString,
+    diffStr: Schema.optional(Schema.String),
+  }),
 ]);
 export type OrchestrationV2InternalCommand = typeof OrchestrationV2InternalCommand.Type;
 

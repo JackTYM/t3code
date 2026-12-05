@@ -1204,6 +1204,33 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     assert.notInclude(appendOf(build(false)), "Code Mode");
     assert.isUndefined(build(false).disallowedTools);
     assert.notInclude(appendOf(build(true, false)), CLAUDE_CODE_MODE_INSTRUCTIONS);
+
+    // Read stays on for PDFs, so a blocking PreToolUse guard stands in for the missing deny rule.
+    const guard = on.hooks?.PreToolUse;
+    assert.lengthOf(guard ?? [], 1);
+    assert.equal(guard?.[0]?.matcher, "Read");
+    assert.equal(guard?.[0]?.onFailure, "block");
+    assert.isUndefined(build(false).hooks?.PreToolUse);
+    assert.isUndefined(build(undefined).hooks?.PreToolUse);
+  });
+
+  it("passes on only the MCP server's own error sentence from a failed mcp_call", () => {
+    const detail = ClaudeAdapterV2.claudeMcpServerErrorDetail;
+    assert.equal(
+      detail(new Error("MCP error -32602: Invalid arguments for tool get_issue")),
+      "The MCP server answered: Invalid arguments for tool get_issue",
+    );
+    assert.equal(
+      detail(
+        new ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError({
+          method: "mcp_call",
+          cause: new Error("Request failed. MCP error -32000: Not found\nAuthorization: secret"),
+        }),
+      ),
+      "The MCP server answered: Not found",
+    );
+    assert.equal(detail(new Error("Authorization: secret")), "Claude MCP tool call failed.");
+    assert.equal(detail(undefined), "Claude MCP tool call failed.");
   });
 
   it("advertises Code Mode support", () => {

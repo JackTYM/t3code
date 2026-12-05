@@ -27,6 +27,8 @@ With [Code Mode](./providers-claude.md#code-mode-experimental), Claude runs file
 
 - Reading and searching inside the workspace never asks, in any mode.
 - In **Supervised**, writes, edits, and commands ask. In **Auto-accept edits** and **Auto**, edits go through and commands ask. Edits to files that later run commands (such as `.claude/`, `.mcp.json`, `.husky/`, `.github/workflows/`, `package.json`, and shell startup files) ask too. In **Full access**, nothing asks.
+- Plain read-only commands such as `ls`, `cat`, `rg`, `git status`, `git diff`, and `git log` run without asking in **Supervised**, **Auto-accept edits**, and **Auto**. A command that writes, redirects, uses wildcards or `$()`, or reaches outside the project still asks.
+- Tools from your MCP servers follow the same modes: a tool the server marks read-only never asks; any other tool asks in **Supervised**, **Auto-accept edits**, and **Auto**, runs in **Full access**, and is refused in **Plan**.
 - **Plan** mode refuses writes and commands, and the script can carry on with what it read.
 - Approvals ask one at a time, every time. Claude's "allow for this session" choice is not offered here. Declining a call stops that call only; the script is told and the agent should not retry it.
 

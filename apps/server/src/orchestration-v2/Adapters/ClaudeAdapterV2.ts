@@ -14,6 +14,7 @@ import {
   CLAUDE_CODE_MODE_INSTRUCTIONS,
   CLAUDE_CODE_MODE_TOOL,
 } from "./claudeCodeMode.ts";
+import { makeCodeModeReadGuard } from "./claudeCodeModeReadGuard.ts";
 import {
   dynamicToolTitle,
   formatReadToolLabel,
@@ -1283,6 +1284,22 @@ function claudeMcpCallToolResult(
     ...(record?.isError === true ? { isError: true } : {}),
     ...(record?._meta === undefined ? {} : { _meta: record._meta }),
   };
+}
+
+/**
+ * Only the MCP server's own JSON-RPC error sentence is passed on: the rest of the CLI's error can
+ * echo request headers, so it never leaves this function.
+ */
+export function claudeMcpServerErrorDetail(cause: unknown): string {
+  const failure =
+    Predicate.isTagged(cause, "ClaudeAgentSdkQueryRunnerError") &&
+    Predicate.hasProperty(cause, "cause")
+      ? cause.cause
+      : cause;
+  const message =
+    failure instanceof Error ? failure.message : typeof failure === "string" ? failure : "";
+  const match = /(?:^|\s)MCP error -?\d+: ([^\n]{1,500})/u.exec(message);
+  return match === null ? "Claude MCP tool call failed." : `The MCP server answered: ${match[1]}`;
 }
 
 // Iterate Query itself: the raw generator's return() queues behind a pending CLI read and deadlocks interruption.
@@ -2804,6 +2821,12 @@ export function makeClaudeQueryOptions(input: {
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const codeModeInstructions =
     input.mcpServers?.[CLAUDE_T3_MCP_SERVER] !== undefined && input.codeModeAvailable === true;
+  const additionalDirectories = [
+    ...(input.cwd === null ? [] : [input.cwd]),
+    ...(input.workspace?.extraRoots ?? []),
+    ...(input.attachmentsDir === undefined ? [] : [input.attachmentsDir]),
+    ...claudeLaunchArgDirectories(input.settings?.launchArgs),
+  ];
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -2899,6 +2922,18 @@ export function makeClaudeQueryOptions(input: {
                 }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
+            // Read stays on for PDFs; a hook is the only gate that also runs in bypassPermissions.
+            ...(codeModeInstructions
+              ? {
+                  PreToolUse: [
+                    {
+                      matcher: "Read",
+                      hooks: [makeCodeModeReadGuard({ roots: additionalDirectories })],
+                      onFailure: "block" as const,
+                    },
+                  ],
+                }
+              : {}),
           },
         }
       : {}),
@@ -2907,12 +2942,6 @@ export function makeClaudeQueryOptions(input: {
       : { plugins: pluginDirectories.map((path) => ({ type: "local" as const, path })) }),
     ...(Object.keys(extraArgs).length === 0 ? {} : { extraArgs }),
   };
-  const additionalDirectories = [
-    ...(input.cwd === null ? [] : [input.cwd]),
-    ...(input.workspace?.extraRoots ?? []),
-    ...(input.attachmentsDir === undefined ? [] : [input.attachmentsDir]),
-    ...claudeLaunchArgDirectories(input.settings?.launchArgs),
-  ];
   const withDirectories =
     additionalDirectories.length === 0 ? options : { ...options, additionalDirectories };
   return input.cwd === null ? withDirectories : { ...withDirectories, cwd: input.cwd };
@@ -16245,7 +16274,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                       (cause) =>
                         new ProviderAdapter.ProviderAdapterProtocolError({
                           driver: CLAUDE_PROVIDER,
-                          detail: "Claude MCP tool call failed.",
+                          detail: claudeMcpServerErrorDetail(cause),
                           cause,
                         }),
                     ),

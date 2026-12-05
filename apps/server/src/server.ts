@@ -111,6 +111,7 @@ import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrid
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as MailAppReader from "./mail/MailAppReader.ts";
 import * as CodeModeService from "./codemode/CodeModeService.ts";
+import * as CodeModeMcpBridge from "./codemode/mcp/McpToolBridge.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
@@ -1032,6 +1033,8 @@ const layerMakeRoutes = Layer.mergeAll(
   McpHttpServer.layer.pipe(
     // Runs execute_script; reads the workspace through the services provided below.
     Layer.provide(CodeModeService.layer),
+    // Lets a script reach the user's own MCP servers through the live session.
+    Layer.provide(CodeModeMcpBridge.layer),
     // Checks a repair crew's merge; reads through the pull request service provided below.
     Layer.provide(RepairMergeGuard.layer),
     Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),

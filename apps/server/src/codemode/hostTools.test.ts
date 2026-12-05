@@ -3,7 +3,9 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { CodeMode, type Tool, type ToolError } from "@opencode/codemode";
 import { it, describe, expect } from "@effect/vitest";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -16,7 +18,9 @@ import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+import type { FileChangeSink } from "./FileChangeRecorder.ts";
 import { HOST_TOOL_CATALOG, makeHostTools } from "./hostTools.ts";
+import { makeMediaCollector } from "./media.ts";
 
 const layerKnownWorkspaces = Layer.mock(KnownWorkspaces.KnownWorkspaces)({
   assertContains: () => Effect.void,
@@ -66,7 +70,7 @@ const readFile = Effect.fn("readFile")(function* (root: string, relativePath: st
 
 const setup = Effect.gen(function* () {
   const root = yield* makeRoot;
-  const tools = yield* makeHostTools({ roots: [root] });
+  const tools = yield* makeHostTools({ roots: [root], media: yield* makeMediaCollector() });
   return { root, tools };
 });
 
@@ -272,6 +276,62 @@ it.layer(layerTest, { excludeTestServices: true })("host tools", (it) => {
       }),
     );
 
+    it.effect("keeps a single-level pattern exact when many deeper files are candidates", () =>
+      Effect.gen(function* () {
+        const { root, tools } = yield* setup;
+        yield* Effect.forEach(
+          Array.from({ length: 300 }, (_, index) => index),
+          (index) => writeFile(root, `src/deep/f${index}.ts`, "x"),
+          { concurrency: 16 },
+        );
+        for (let index = 0; index < 5; index += 1)
+          yield* writeFile(root, `src/top${index}.ts`, "x");
+        const result = yield* call(tools.glob, { pattern: "src/*.ts" });
+        expect(result.matches.toSorted()).toEqual(
+          Array.from({ length: 5 }, (_, index) => `src/top${index}.ts`),
+        );
+        expect(result.truncated).toBe(false);
+        expect(result).not.toHaveProperty("note");
+      }),
+    );
+
+    it.effect("says so when the index's page of candidates was full", () =>
+      Effect.gen(function* () {
+        const { root, tools } = yield* setup;
+        yield* Effect.forEach(
+          Array.from({ length: 600 }, (_, index) => index),
+          (index) => writeFile(root, `many/deep/f${index}.ts`, "x"),
+          { concurrency: 16 },
+        );
+        const limited = yield* call(tools.glob, { pattern: "*.ts", limit: 200 });
+        expect(limited.matches).toHaveLength(200);
+        expect(limited.truncated).toBe(true);
+        expect(limited).not.toHaveProperty("note");
+        const shallow = yield* call(tools.glob, { pattern: "many/*.ts" });
+        expect(shallow.matches).toEqual([]);
+        expect(shallow.truncated).toBe(true);
+        expect(shallow.note).toContain("more files may match");
+      }),
+    );
+
+    it.effect("scopes to a folder whose name holds a space", () =>
+      Effect.gen(function* () {
+        const { root, tools } = yield* setup;
+        yield* writeFile(root, "my dir/a.ts", "x");
+        yield* writeFile(root, "my dir2/b.ts", "x");
+        yield* writeFile(root, "uni é/c file.ts", "x");
+        expect((yield* call(tools.glob, { pattern: "*.ts", path: "my dir" })).matches).toEqual([
+          "my dir/a.ts",
+        ]);
+        expect((yield* call(tools.glob, { pattern: "*.ts", path: "uni é" })).matches).toEqual([
+          "uni é/c file.ts",
+        ]);
+        expect((yield* call(tools.glob, { pattern: "c file.ts" })).matches).toEqual([
+          "uni é/c file.ts",
+        ]);
+      }),
+    );
+
     it.effect("refuses a path outside the workspace", () =>
       Effect.gen(function* () {
         const { tools } = yield* setup;
@@ -349,26 +409,151 @@ it.layer(layerTest, { excludeTestServices: true })("host tools", (it) => {
       }),
     );
 
-    it.effect("says so when the workspace-wide cap was hit before the path and glob applied", () =>
+    // 600 files outside the scope all match, so a search that capped first would never reach the scope.
+    const seedBulk = (root: string) =>
+      Effect.forEach(
+        Array.from({ length: 600 }, (_, index) => index),
+        (index) => writeFile(root, `bulk/f${index}.txt`, "hit\n"),
+        { concurrency: 16 },
+      );
+
+    it.effect("finds a narrow scope's hits however many files match elsewhere", () =>
       Effect.gen(function* () {
         const { root, tools } = yield* setup;
-        yield* Effect.forEach(
-          Array.from({ length: 600 }, (_, index) => index),
-          (index) => writeFile(root, `bulk/f${index}.txt`, "hit\n"),
-          { concurrency: 16 },
-        );
-        yield* writeFile(root, "src/only.ts", "hit\n");
-        const scoped = yield* call(tools.grep, {
+        yield* seedBulk(root);
+        yield* writeFile(root, "src/only.ts", "a\nhit here\n");
+        const folder = yield* call(tools.grep, {
           pattern: "hit",
           path: "src",
           outputMode: "files",
         });
-        expect(scoped.truncated).toBe(true);
-        expect(scoped.note).toContain("before path and glob were applied");
-        const unscoped = yield* call(tools.grep, { pattern: "hit", outputMode: "files" });
-        expect(unscoped.truncated).toBe(true);
-        expect(unscoped).not.toHaveProperty("note");
+        expect(folder).toEqual({ files: ["src/only.ts"], truncated: false });
+        const file = yield* call(tools.grep, { pattern: "hit", path: "src/only.ts" });
+        expect(file).toEqual({
+          matches: [{ path: "src/only.ts", line: 2, text: "hit here" }],
+          truncated: false,
+        });
+        const glob = yield* call(tools.grep, { pattern: "hit", glob: "*.ts", outputMode: "files" });
+        expect(glob).toEqual({ files: ["src/only.ts"], truncated: false });
+        const both = yield* call(tools.grep, {
+          pattern: "hit",
+          path: "src",
+          glob: "*.ts",
+          outputMode: "count",
+        });
+        expect(both).toEqual({ counts: { "src/only.ts": 1 }, truncated: false });
       }),
+    );
+
+    it.effect(
+      "scopes to folders whose names hold spaces and brackets, and not to their siblings",
+      () =>
+        Effect.gen(function* () {
+          const { root, tools } = yield* setup;
+          yield* seedBulk(root);
+          for (const folder of ["my dir", "my dir2", "br[ack]et", "paren (x)", "uni é"]) {
+            yield* writeFile(root, `${folder}/f.ts`, "hit\n");
+          }
+          for (const folder of ["my dir", "br[ack]et", "paren (x)", "uni é"]) {
+            const found = yield* call(tools.grep, {
+              pattern: "hit",
+              path: folder,
+              outputMode: "files",
+            });
+            expect(found.files).toEqual([`${folder}/f.ts`]);
+          }
+          expect(
+            (yield* call(tools.grep, { pattern: "hit", path: "my dir2", outputMode: "files" }))
+              .files,
+          ).toEqual(["my dir2/f.ts"]);
+        }),
+    );
+
+    it.effect("searches a root-level file whose name holds a space or brackets on its own", () =>
+      Effect.gen(function* () {
+        const { root, tools } = yield* setup;
+        yield* seedBulk(root);
+        const names = ["README (copy).md", "my file.ts", "a[1].ts"];
+        for (const name of names) yield* writeFile(root, name, "hit\n");
+        for (const name of names) {
+          const found = yield* call(tools.grep, { pattern: "hit", path: name });
+          expect(
+            found.matches?.map((match: { path: string }) => match.path),
+            name,
+          ).toEqual([name]);
+        }
+      }),
+    );
+
+    it.effect("reports a count that reached the per-file cap as a floor", () =>
+      Effect.gen(function* () {
+        const { root, tools } = yield* setup;
+        yield* writeFile(root, "many.ts", "hit\n".repeat(150));
+        yield* writeFile(root, "few.ts", "hit\n".repeat(3));
+        const counts = yield* call(tools.grep, { pattern: "hit", outputMode: "count" });
+        expect(counts.counts).toEqual({ "few.ts": 3, "many.ts": 100 });
+        expect(counts.truncated).toBe(true);
+        expect(counts.note).toContain("at least that many");
+        const small = yield* call(tools.grep, {
+          pattern: "hit",
+          path: "few.ts",
+          outputMode: "count",
+        });
+        expect(small).toEqual({ counts: { "few.ts": 3 }, truncated: false });
+      }),
+    );
+
+    it.effect(
+      "says it stopped early only when its own cap, not the caller's limit, explains the cut",
+      () =>
+        Effect.gen(function* () {
+          const { root, tools } = yield* setup;
+          yield* seedBulk(root);
+          const capped = { pattern: "hit", path: "bulk" };
+          const defaultLimit = yield* call(tools.grep, capped);
+          expect(defaultLimit.matches).toHaveLength(100);
+          expect(defaultLimit.truncated).toBe(true);
+          expect(defaultLimit).not.toHaveProperty("note");
+          const atTheCap = yield* call(tools.grep, { ...capped, limit: 500 });
+          expect(atTheCap.matches).toHaveLength(500);
+          expect(atTheCap.truncated).toBe(true);
+          expect(atTheCap.note).toContain("stopped early");
+          const unscoped = yield* call(tools.grep, { pattern: "hit", outputMode: "files" });
+          expect(unscoped.truncated).toBe(true);
+          expect(unscoped).not.toHaveProperty("note");
+          const counts = yield* call(tools.grep, { ...capped, outputMode: "count" });
+          expect(counts.truncated).toBe(true);
+          expect(counts.note).toContain("stopped early");
+        }),
+    );
+
+    it.effect(
+      "answers the same before and after the content index is ready, inside a git repository",
+      () =>
+        Effect.gen(function* () {
+          const { root, tools } = yield* setup;
+          yield* seedBulk(root);
+          yield* writeFile(root, "src/only.ts", "hit here\n");
+          yield* writeFile(root, "my dir/f.ts", "hit\n");
+          yield* call(tools.bash, { command: "git init -q" });
+          const searches = [
+            { pattern: "hit", path: "src", outputMode: "files" },
+            { pattern: "hit", path: "src/only.ts", outputMode: "files" },
+            { pattern: "hit", path: "my dir", outputMode: "files" },
+            { pattern: "hit", glob: "*.ts", outputMode: "files" },
+            { pattern: "hit", path: "src", glob: "*.ts", outputMode: "files" },
+          ];
+          const first = yield* Effect.forEach(searches, (search) => call(tools.grep, search));
+          const second = yield* Effect.forEach(searches, (search) => call(tools.grep, search));
+          expect(second).toEqual(first);
+          expect(first.map((result) => result.files.toSorted())).toEqual([
+            ["src/only.ts"],
+            ["src/only.ts"],
+            ["my dir/f.ts"],
+            ["my dir/f.ts", "src/only.ts"],
+            ["src/only.ts"],
+          ]);
+        }),
     );
 
     it.effect("adds context lines around each match", () =>
@@ -609,6 +794,92 @@ it.layer(layerTest, { excludeTestServices: true })("host tools", (it) => {
     );
   });
 
+  describe("file change sink", () => {
+    // `call` supplies the context the library would: its key is what ids the timeline row.
+    const withSink = Effect.gen(function* () {
+      const root = yield* makeRoot;
+      const changes: Array<Parameters<FileChangeSink>[0]> = [];
+      const tools = yield* makeHostTools({
+        roots: [root],
+        media: yield* makeMediaCollector(),
+        onFileChange: (change) => Effect.sync(() => void changes.push(change)),
+      });
+      return { root, tools, changes };
+    });
+
+    it.effect("tells the sink about a created file, with a diff against nothing", () =>
+      Effect.gen(function* () {
+        const { tools, changes } = yield* withSink;
+        yield* call(tools.write, { path: "new.txt", contents: "hello\n" });
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toMatchObject({
+          fileName: "new.txt",
+          diff: "--- /dev/null\n+++ new.txt\n@@ -0,0 +1,1 @@\n+hello\n",
+        });
+      }),
+    );
+
+    it.effect("tells the sink about an overwrite and an edit with their diffs", () =>
+      Effect.gen(function* () {
+        const { root, tools, changes } = yield* withSink;
+        yield* writeFile(root, "a.txt", "one\ntwo\n");
+        yield* call(tools.write, { path: "a.txt", contents: "one\nTWO\n" });
+        yield* call(tools.edit, { path: "a.txt", oldString: "one", newString: "1" });
+        expect(changes.map((change) => change.fileName)).toEqual(["a.txt", "a.txt"]);
+        expect(changes[0]?.diff).toContain("-two\n+TWO");
+        expect(changes[1]?.diff).toContain("-one\n+1");
+      }),
+    );
+
+    it.effect("tells the sink nothing when the call fails", () =>
+      Effect.gen(function* () {
+        const { root, tools, changes } = yield* withSink;
+        yield* writeFile(root, "a.txt", "one\n");
+        yield* failure(tools.edit, { path: "a.txt", oldString: "missing", newString: "x" });
+        yield* failure(tools.write, { path: "../outside.txt", contents: "x" });
+        expect(changes).toEqual([]);
+      }),
+    );
+
+    it.effect("tells the sink nothing about an overwrite that changes nothing", () =>
+      Effect.gen(function* () {
+        const { root, tools, changes } = yield* withSink;
+        yield* writeFile(root, "a.txt", "same\n");
+        yield* call(tools.write, { path: "a.txt", contents: "same\n" });
+        expect(changes).toEqual([]);
+      }),
+    );
+
+    it.effect(
+      "finishes recording a write that is interrupted while its row is being recorded",
+      () =>
+        Effect.gen(function* () {
+          const root = yield* makeRoot;
+          const started = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
+          const recorded: Array<string> = [];
+          const tools = yield* makeHostTools({
+            roots: [root],
+            media: yield* makeMediaCollector(),
+            onFileChange: (change) =>
+              Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(Effect.sync(() => void recorded.push(change.fileName))),
+              ),
+          });
+          const writing = yield* Effect.forkChild(
+            call(tools.write, { path: "kept.txt", contents: "x\n" }),
+          );
+          yield* Deferred.await(started);
+          const stopping = yield* Effect.forkChild(Fiber.interrupt(writing));
+          yield* Deferred.succeed(release, undefined);
+          yield* Fiber.join(stopping);
+          expect(recorded).toEqual(["kept.txt"]);
+          expect(yield* readFile(root, "kept.txt")).toBe("x\n");
+        }),
+    );
+  });
+
   describe("bash", () => {
     it.effect("runs in the workspace by default and in an inside cwd on request", () =>
       Effect.gen(function* () {
@@ -637,6 +908,7 @@ it.layer(layerTest, { excludeTestServices: true })("host tools", (it) => {
         const root = yield* makeRoot;
         const tools = yield* makeHostTools({
           roots: [root],
+          media: yield* makeMediaCollector(),
           environment: { CODEMODE_PROBE: "from-options" },
         });
         const result = yield* call(tools.bash, { command: "echo $CODEMODE_PROBE" });
@@ -653,7 +925,10 @@ it.layer(layerTest, { excludeTestServices: true })("host tools", (it) => {
         const path = yield* Path.Path;
         yield* writeFile(first, "a.txt", "first");
         yield* writeFile(second, "b.txt", "second");
-        const tools = yield* makeHostTools({ roots: [first, second] });
+        const tools = yield* makeHostTools({
+          roots: [first, second],
+          media: yield* makeMediaCollector(),
+        });
         const absolute = path.join(second, "b.txt");
         expect(yield* call(tools.read, { path: absolute })).toMatchObject({
           path: absolute,
@@ -707,6 +982,7 @@ describe("HOST_TOOL_CATALOG", () => {
       "glob",
       "grep",
       "read",
+      "view",
       "write",
     ]);
     expect(HOST_TOOL_CATALOG.map((entry) => entry.signature)).toMatchInlineSnapshot(`
@@ -741,6 +1017,7 @@ describe("HOST_TOOL_CATALOG", () => {
       }): Promise<{
         matches: Array<string>,
         truncated: boolean,
+        note?: string,
       }>",
         "tools.grep({
         pattern: string,
@@ -785,6 +1062,18 @@ describe("HOST_TOOL_CATALOG", () => {
         truncated: boolean,
         nextOffset?: number,
         note?: string,
+      }>",
+        "tools.view({
+        path: string,
+      }): Promise<{
+        path: string,
+        mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp",
+        bytes: number,
+        width?: number,
+        height?: number,
+        /** @integer */
+        attachmentIndex: number,
+        note: string,
       }>",
         "tools.write({
         path: string,

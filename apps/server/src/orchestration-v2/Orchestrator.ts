@@ -234,6 +234,8 @@ import {
   ThreadForkServiceV2,
 } from "./ThreadForkService.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
+import { recordedFileChangeItem } from "./fileChangeRecord.ts";
+import { boundFileChangeForStorage } from "./WireProjection.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 
@@ -763,6 +765,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "link_request.record":
     case "feedback_request.record":
     case "handoff_request.record":
+    case "file_change.record":
       return command.threadId;
     case "thread.fork":
     case "thread.merge_back":
@@ -11967,6 +11970,52 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  /** Records one file a Code Mode script changed, as the row an agent's own Edit would make. */
+  const dispatchFileChangeRecord = Effect.fn("orchestrationV2.dispatch.fileChangeRecord")(
+    function* (
+      command: Extract<OrchestrationV2InternalCommand, { readonly type: "file_change.record" }>,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      // Not the root check the cards make: a steer restart that moves the run's root while the
+      // script is still writing must not drop the rows of files it already changed.
+      const projection = yield* projectionStore
+        .getRunProviderRecords(command.threadId, command.runId, command.nodeId)
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
+      const run = projection.runs.find((candidate) => candidate.id === command.runId);
+      if (run === undefined) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Run ${command.runId} was not found.`,
+        });
+      }
+      const now = yield* DateTime.now;
+      const item = recordedFileChangeItem({
+        command,
+        providerThreadId: run.providerThreadId,
+        providerTurnId: providerTurnForRun(projection, run)?.id ?? null,
+        ordinal: yield* nextTurnItemOrdinal(projection),
+        now,
+      });
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "turn-item.updated",
+        threadId: command.threadId,
+        runId: command.runId,
+        nodeId: command.nodeId,
+        providerInstanceId: run.providerInstanceId,
+        occurredAt: now,
+        payload: boundFileChangeForStorage(item),
+      });
+    },
+  );
+
   /** Records or updates the card for a feedback report the user asked the agent to send. */
   const dispatchFeedbackRequestRecord = Effect.fn("orchestrationV2.dispatch.feedbackRequestRecord")(
     function* (
@@ -17518,6 +17567,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "link_request.record":
         yield* dispatchLinkRequestRecord(command, events, effects);
+        break;
+      case "file_change.record":
+        yield* dispatchFileChangeRecord(command, events);
         break;
       default:
         return yield* dispatchUnsupported(command);

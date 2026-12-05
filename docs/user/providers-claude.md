@@ -55,15 +55,18 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
 
 ## Code Mode (experimental)
 
-Code Mode changes how Claude reads and edits your project. Instead of its own Read, Write, Edit, Glob, Grep, and Bash tools, Claude gets one tool, **Run a script**. It writes a short script that reads, searches, edits, and runs commands, and the script's result comes back in one step. That usually means fewer round trips on tasks that touch many files.
+Code Mode changes how Claude reads and edits your project. Instead of its own Write, Edit, Glob, Grep, and Bash tools, Claude gets one tool, **Run a script**. (Its Read tool stays on, for PDFs only.) It writes a short script that reads, searches, edits, and runs commands, and the script's result comes back in one step. That usually means fewer round trips on tasks that touch many files.
 
 Turn it on with **Settings → Labs → Code Mode**. It applies when the agent session next starts, such as in a new thread, and it covers every Claude thread on that environment. Turn it off the same way and Claude's own tools come back. It applies to Claude only; other providers keep their own tools.
 
-- **Approvals still work.** Reading and searching inside the project never asks. Writes, edits, and commands ask for each call, and the card shows the whole command, or the start of what a file will contain. See [Permission modes](./permission-modes.md#code-mode-scripts).
+- **Approvals still work.** Reading and searching inside the project never asks. Writes, edits, and commands (except plain read-only ones such as `ls` or `git status`) ask for each call, and the card shows the whole command, or the start of what a file will contain. See [Permission modes](./permission-modes.md#code-mode-scripts).
 - **File access stays inside the project.** A script's reads, searches, writes, and edits reach only the thread's workspace and its task folders. Commands are different: a command runs for real with the workspace as its working directory and can reach anything your user account can, including the network. That is why each one asks, and why Full access runs them without asking.
-- **Claude's own rules do not apply to script calls.** Deny rules and hooks in your Claude settings cover Claude's built-in tools, which Code Mode turns off. If you rely on them, leave Code Mode off. In a read-only sandbox, or where your organization's settings disable Full access, Claude keeps its own tools and the script tool is not offered.
+- **Claude's own rules mostly do not apply to script calls.** Deny rules and hooks in your Claude settings cover Claude's built-in tools, which Code Mode turns off. Claude's deny rules still block a script's call to an MCP tool, and its Read tool, kept for PDFs, still follows them. Hooks do not run for script calls. If you rely on them, leave Code Mode off. In a read-only sandbox, or where your organization's settings disable Full access, Claude keeps its own tools and the script tool is not offered.
 - **Every step is listed.** The **Run a script** row in the thread shows the script and each call it made, with whether it was allowed, approved, declined, or denied.
-- **What you give up.** Claude can no longer open images or PDFs with its own Read tool, and edits appear in the turn's diff rather than as separate file-change rows. If a background task is running when you switch the setting, it applies once that task ends.
+- **Your MCP servers work inside scripts.** Tools from the servers you have connected, including claude.ai connectors, appear to the script as `tools.<server>.<tool>`. Tools a server marks read-only run without asking; every other tool asks per call, and Plan mode refuses them. Images in a tool's result are not passed to the script. A server that needs sign-in or failed to connect is skipped; reconnect it from the thread's MCP list.
+- **Pictures and PDFs.** A script looks at an image with `tools.view` (png, jpeg, gif, or webp, up to 5 MiB, 3 per script, inside the project). PDFs still open with Claude's Read tool, limited to PDFs inside the project.
+- **File changes.** Each file a script writes or edits appears as its own "Changed" row after the **Run a script** row, with its diff. Files changed by a command do not get a row.
+- **Background tasks.** If a background task is running when you switch the setting, it applies once that task ends.
 
 ## Claude Cloud (Early Access)
 

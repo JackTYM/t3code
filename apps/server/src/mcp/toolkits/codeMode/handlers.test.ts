@@ -76,6 +76,12 @@ const scriptResult = (value: number): CodeModeScriptResult => ({
   durationMs: 3,
 });
 
+/** The result is block 0 of the content: a tool with image blocks has no structuredContent. */
+const resultOf = (result: McpSchema.CallToolResult): unknown => {
+  const first = result.content[0];
+  return first?.type === "text" ? JSON.parse(first.text) : undefined;
+};
+
 const layerProjectsMock = Layer.mock(ProjectService.ProjectService)({
   getById: () => Effect.succeedNone,
 });
@@ -133,7 +139,7 @@ describe("execute_script", () => {
       return Effect.gen(function* () {
         const result = yield* callScript(invocation(["code-mode"]), "return 42");
         expect(result.isError).toBe(false);
-        expect(result.structuredContent).toEqual(scriptResult(7));
+        expect(resultOf(result)).toEqual(scriptResult(7));
         expect(seen).toEqual([{ threadId, code: "return 42" }]);
       }).pipe(
         Effect.scoped,
@@ -141,7 +147,7 @@ describe("execute_script", () => {
           layerFor((input) =>
             Effect.sync(() => {
               seen.push({ threadId: input.threadId, code: input.code });
-              return scriptResult(7);
+              return { result: scriptResult(7), media: [] };
             }),
           ),
         ),
@@ -228,11 +234,14 @@ describe("execute_script", () => {
         .ask({ state: "code-mode:run:1", message: "Script step 1: run command ls" })
         .pipe(
           Effect.updateContext((_: Context.Context<never>) => Context.empty()),
-          Effect.map((answer): CodeModeScriptResult => ({
-            ok: true,
-            value: answer,
-            calls: [],
-            durationMs: 0,
+          Effect.map((answer) => ({
+            result: {
+              ok: true,
+              value: answer,
+              calls: [],
+              durationMs: 0,
+            } satisfies CodeModeScriptResult,
+            media: [],
           })),
         );
 
@@ -240,7 +249,7 @@ describe("execute_script", () => {
       const client = clientWith(true);
       return Effect.gen(function* () {
         const result = yield* callScript(invocation(["code-mode"]), "return 1", client);
-        expect(result.structuredContent).toMatchObject({ ok: true, value: "accepted" });
+        expect(resultOf(result)).toMatchObject({ ok: true, value: "accepted" });
         expect(client.asked).toEqual(["Script step 1: run command ls"]);
       }).pipe(Effect.scoped, Effect.provide(layerFor(askWithoutRequestContext)));
     });
@@ -249,7 +258,7 @@ describe("execute_script", () => {
       const client = clientWith(false);
       return Effect.gen(function* () {
         const result = yield* callScript(invocation(["code-mode"]), "return 1", client);
-        expect(result.structuredContent).toMatchObject({ ok: true, value: "unavailable" });
+        expect(resultOf(result)).toMatchObject({ ok: true, value: "unavailable" });
         expect(client.asked).toEqual([]);
       }).pipe(Effect.scoped, Effect.provide(layerFor(askWithoutRequestContext)));
     });

@@ -35,6 +35,10 @@ const handlers = {
           },
         })
         .pipe(
+          Effect.map(({ result, media }) => ({
+            result,
+            attachments: media.map(({ mimeType, data }) => ({ mimeType, data })),
+          })),
           Effect.mapError(
             (error) =>
               new OrchestratorMcpFailure({ code: "orchestration_error", message: error.reason }),

@@ -30,6 +30,7 @@ import { normalizeSearchQuery, PATH_QUERY_PREFIX_PATTERN } from "@t3tools/shared
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import type { ContentSearchScope } from "./contentSearchScope.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
 
@@ -112,7 +113,7 @@ export class WorkspaceEntries extends Context.Service<
       input: ProjectListIgnoredFilesInput,
     ) => Effect.Effect<ProjectListIgnoredFilesResult, WorkspaceEntriesError>;
     readonly searchContents: (
-      input: ProjectSearchContentsInput,
+      input: ProjectSearchContentsInput & { readonly scope?: ContentSearchScope },
     ) => Effect.Effect<ProjectSearchContentsResult, WorkspaceEntriesError>;
     readonly refresh: (cwd: string, mode?: "passive") => Effect.Effect<void>;
   }

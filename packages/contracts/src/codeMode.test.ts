@@ -38,6 +38,36 @@ describe("CodeModeScriptResult", () => {
     expect(encodeResult(decodeResult(result))).toEqual(result);
   });
 
+  it("round-trips a call to an MCP server and the pictures a script viewed", () => {
+    const result = {
+      ok: true,
+      calls: [
+        {
+          n: 1,
+          tool: "mcp",
+          access: "external",
+          target: "github.create_issue",
+          summary: "github.create_issue",
+          decision: "approved",
+          status: "ok",
+          ms: 80,
+        },
+        {
+          n: 2,
+          tool: "view",
+          access: "read",
+          summary: "docs/shot.png",
+          decision: "allowed",
+          status: "ok",
+          ms: 4,
+        },
+      ],
+      images: [{ n: 1, path: "docs/shot.png", mimeType: "image/png", bytes: 2048, width: 4 }],
+      durationMs: 90,
+    } as const;
+    expect(encodeResult(decodeResult(result))).toEqual(result);
+  });
+
   it("round-trips a failure with its diagnostic, logs and a declined call", () => {
     const result = {
       ok: false,

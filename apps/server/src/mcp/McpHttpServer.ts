@@ -79,6 +79,7 @@ import * as PreviewControlsHandlers from "./toolkits/previewControls/handlers.ts
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
 import * as CodeModeHandlers from "./toolkits/codeMode/handlers.ts";
+import { codeModeToolContent } from "./toolkits/codeMode/output.ts";
 import { CodeModeToolkit } from "./toolkits/codeMode/tools.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
@@ -1502,13 +1503,17 @@ const provideRegistrationServices = <Services>() =>
 export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, RX>(
   toolkit: Toolkit.Toolkit<Tools>,
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX>,
+  options?: Parameters<typeof McpServer.registerToolkit<Tools>>[1],
 ) =>
   Layer.effectDiscard(
     withToolAnalytics(
       withToolResultCapture(
         withToolSpans(
           withClientInput(
-            withAdvertisedSchemas(toolkit, McpServer.registerToolkit(decodeAsAdvertised(toolkit))),
+            withAdvertisedSchemas(
+              toolkit,
+              McpServer.registerToolkit(decodeAsAdvertised(toolkit), options),
+            ),
           ),
         ),
       ),
@@ -2030,7 +2035,9 @@ export const layerBotTools = Layer.mergeAll(
 );
 
 /** Outside layerTools: only a thread with Code Mode lists it, so other threads pay no context for it. */
-export const layerCodeModeTools = toolkitRegistration(CodeModeToolkit, CodeModeHandlers.layer);
+export const layerCodeModeTools = toolkitRegistration(CodeModeToolkit, CodeModeHandlers.layer, {
+  content: { execute_script: codeModeToolContent },
+});
 
 /** Outside layerTools: only a linked environment's session lists it, to run an approved watcher. */
 export const layerWatcherPeerTools = toolkitRegistration(

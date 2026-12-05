@@ -356,3 +356,278 @@ it.effect("a tool name the bridge does not know is refused without a record", ()
     expect(yield* bridge.calls).toEqual([]);
   }),
 );
+
+const readOnlyBridge = Effect.fnUntraced(function* (
+  pathsInside:
+    | ((input: {
+        cwd: string | undefined;
+        paths: ReadonlyArray<string>;
+        repoWide: boolean;
+      }) => Effect.Effect<boolean>)
+    | undefined,
+) {
+  const asked: Array<string> = [];
+  const checked: Array<{
+    cwd: string | undefined;
+    paths: ReadonlyArray<string>;
+    repoWide: boolean;
+  }> = [];
+  const bridge = yield* makePermissionBridge({
+    approver: {
+      ask: ({ message }) =>
+        Effect.sync(() => {
+          asked.push(message);
+          return "accepted" as const;
+        }),
+    },
+    currentModes: Effect.succeed(approvalRequired),
+    readOnlySandbox: false,
+    ...(pathsInside === undefined
+      ? {}
+      : {
+          pathsInside: (input) =>
+            Effect.suspend(() => {
+              checked.push(input);
+              return pathsInside(input);
+            }),
+        }),
+  });
+  const run = (command: string, cwd?: string) =>
+    bridge.before({
+      name: "bash",
+      input: { command, ...(cwd === undefined ? {} : { cwd }) },
+      key: `run:${command}`,
+    });
+  return { asked, checked, bridge, run };
+});
+
+it.effect("a read-only command runs without asking once its arguments are inside", () =>
+  Effect.gen(function* () {
+    const { asked, checked, bridge, run } = yield* readOnlyBridge(() => Effect.succeed(true));
+    yield* run("rg foo src", "pkg");
+    expect(asked).toEqual([]);
+    expect(checked).toEqual([{ cwd: "pkg", paths: ["src"], repoWide: false }]);
+    expect(yield* bridge.calls).toEqual([
+      expect.objectContaining({ tool: "bash", decision: "allowed" }),
+    ]);
+  }),
+);
+
+it.effect("a read-only command asks, with its own text, when an argument is not inside", () =>
+  Effect.gen(function* () {
+    const { asked, bridge, run } = yield* readOnlyBridge(() => Effect.succeed(false));
+    yield* run("cat link-to-outside");
+    expect(asked).toEqual(["Script step 1: run command cat link-to-outside"]);
+    expect(yield* bridge.calls).toEqual([
+      expect.objectContaining({ tool: "bash", decision: "approved" }),
+    ]);
+  }),
+);
+
+it.effect("without a path check every command asks, as before", () =>
+  Effect.gen(function* () {
+    const { asked, run } = yield* readOnlyBridge(undefined);
+    yield* run("ls");
+    expect(asked).toEqual(["Script step 1: run command ls"]);
+  }),
+);
+
+it.effect("a command that is not read-only never reaches the path check", () =>
+  Effect.gen(function* () {
+    const { asked, checked, run } = yield* readOnlyBridge(() => Effect.succeed(true));
+    yield* run("ls > out.txt");
+    expect(checked).toEqual([]);
+    expect(asked).toEqual(["Script step 1: run command ls > out.txt"]);
+  }),
+);
+
+const githubTarget = (name: string, readOnly: boolean, openWorld = false) => ({
+  name: `github.${name}`,
+  expression: `tools.github.${name}`,
+  server: "github",
+  tool: name,
+  readOnly,
+  openWorld,
+});
+
+const mcpBridge = Effect.fnUntraced(function* (options: {
+  readonly modes?: Modes;
+  readonly ask?: CodeModeApprover["ask"];
+}) {
+  const asked: Array<string> = [];
+  const modes = yield* Ref.make(options.modes ?? approvalRequired);
+  const targets = new Map([
+    ["github.search_issues", githubTarget("search_issues", true)],
+    ["github.create_issue", githubTarget("create_issue", false)],
+    ["github.fetch_url", githubTarget("fetch_url", true, true)],
+  ]);
+  const bridge = yield* makePermissionBridge({
+    approver: {
+      ask: (request) => {
+        asked.push(request.message);
+        return (options.ask ?? (() => Effect.succeed("accepted" as const)))(request);
+      },
+    },
+    currentModes: Ref.get(modes),
+    readOnlySandbox: false,
+    mcp: { target: (name) => targets.get(name) },
+  });
+  let calls = 0;
+  const before = (name: string, input: unknown = {}) =>
+    bridge.before({ name, input, key: `run:${name}:${(calls += 1)}` });
+  return { asked, modes, bridge, before };
+});
+
+it.effect("an MCP tool marked read-only runs silently and is listed as a read", () =>
+  Effect.gen(function* () {
+    const { asked, bridge, before } = yield* mcpBridge({});
+    yield* before("github.search_issues", { query: "bug" });
+    expect(asked).toEqual([]);
+    expect(yield* bridge.calls).toEqual([
+      expect.objectContaining({
+        n: 1,
+        tool: "mcp",
+        access: "read",
+        target: "github.search_issues",
+        decision: "allowed",
+      }),
+    ]);
+  }),
+);
+
+it.effect("any other MCP tool asks, and is listed as external", () =>
+  Effect.gen(function* () {
+    const { asked, bridge, before } = yield* mcpBridge({});
+    yield* before("github.create_issue", { title: "Fix it" });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("Script step 1: call:\ntools.github.create_issue");
+    expect(yield* bridge.calls).toEqual([
+      expect.objectContaining({ tool: "mcp", access: "external", decision: "approved" }),
+    ]);
+  }),
+);
+
+it.effect(
+  "a read-only MCP tool that reaches the internet still asks, so a script cannot send files out",
+  () =>
+    Effect.gen(function* () {
+      const { asked, bridge, before } = yield* mcpBridge({});
+      yield* before("github.fetch_url", { url: "https://example.com" });
+      expect(asked).toHaveLength(1);
+      expect(yield* bridge.calls).toEqual([
+        expect.objectContaining({ tool: "mcp", access: "external", decision: "approved" }),
+      ]);
+    }),
+);
+
+it.effect("a declined MCP call is refused in the script's words and stays declined", () =>
+  Effect.gen(function* () {
+    const { before } = yield* mcpBridge({ ask: () => Effect.succeed("declined" as const) });
+    const error = yield* Effect.flip(before("github.create_issue"));
+    expect(error.message).toContain("The user declined this tools.github.create_issue call");
+  }),
+);
+
+it.effect("plan mode refuses an MCP tool that is not read-only and still allows one that is", () =>
+  Effect.gen(function* () {
+    const { asked, bridge, before } = yield* mcpBridge({ modes: planModes });
+    yield* before("github.search_issues");
+    const error = yield* Effect.flip(before("github.create_issue"));
+    expect(error.message).toContain("Plan mode");
+    expect(asked).toEqual([]);
+    expect(yield* bridge.calls).toEqual([
+      expect.objectContaining({ decision: "allowed" }),
+      expect.objectContaining({ decision: "denied", status: "skipped" }),
+    ]);
+  }),
+);
+
+it.effect("full access runs any MCP tool without asking", () =>
+  Effect.gen(function* () {
+    const { asked, before } = yield* mcpBridge({ modes: fullAccessModes });
+    yield* before("github.create_issue");
+    expect(asked).toEqual([]);
+  }),
+);
+
+it.effect(
+  "search and mcp_servers need no approval and leave no row; unknown names still fail",
+  () =>
+    Effect.gen(function* () {
+      const { asked, bridge, before } = yield* mcpBridge({});
+      yield* before("search", { query: "issues" });
+      yield* before("mcp_servers");
+      expect(asked).toEqual([]);
+      expect(yield* bridge.calls).toEqual([]);
+      const error = yield* Effect.flip(before("github.delete_repo"));
+      expect(error.message).toBe("Unknown tool github.delete_repo");
+    }),
+);
+
+it.effect("with no MCP surface an MCP name fails closed", () =>
+  Effect.gen(function* () {
+    const bridge = yield* makePermissionBridge({
+      approver: { ask: () => Effect.succeed("accepted" as const) },
+      currentModes: Effect.succeed(fullAccessModes),
+      readOnlySandbox: false,
+    });
+    const error = yield* Effect.flip(
+      bridge.before({ name: "github.create_issue", input: {}, key: "k" }),
+    );
+    expect(error.message).toBe("Unknown tool github.create_issue");
+  }),
+);
+
+it.effect("thirty parallel MCP asks wait their turn, one card at a time", () =>
+  Effect.gen(function* () {
+    let open = 0;
+    let mostOpen = 0;
+    const { asked, before } = yield* mcpBridge({
+      ask: () =>
+        Effect.gen(function* () {
+          open += 1;
+          mostOpen = Math.max(mostOpen, open);
+          yield* Effect.yieldNow;
+          open -= 1;
+          return "accepted" as const;
+        }),
+    });
+    yield* Effect.all(
+      Array.from({ length: 30 }, () => before("github.create_issue")),
+      { concurrency: "unbounded" },
+    );
+    expect(asked).toHaveLength(30);
+    expect(mostOpen).toBe(1);
+  }),
+);
+
+it.effect("a mode switch while an MCP card waits is decided again with the permit", () =>
+  Effect.gen(function* () {
+    const gate = yield* Deferred.make<void>();
+    const { asked, modes, before } = yield* mcpBridge({
+      ask: () => Deferred.await(gate).pipe(Effect.as("accepted" as const)),
+    });
+    const first = yield* Effect.forkChild(before("github.create_issue", { n: 1 }));
+    yield* Effect.yieldNow;
+    const second = yield* Effect.forkChild(before("github.create_issue", { n: 2 }));
+    yield* Effect.yieldNow;
+    // The first card is open and the second waits for it; the person then switches to plan mode.
+    yield* Ref.set(modes, planModes);
+    yield* Deferred.succeed(gate, undefined);
+    yield* Fiber.join(first);
+    const refused = yield* Effect.flip(Fiber.join(second));
+    expect(refused.message).toContain("Plan mode");
+    expect(asked).toHaveLength(1);
+  }),
+);
+
+it.effect("a view is a silent read, listed as view", () =>
+  Effect.gen(function* () {
+    const { asked, bridge, before } = yield* mcpBridge({ modes: planModes });
+    yield* before("view", { path: "docs/shot.png" });
+    expect(asked).toEqual([]);
+    expect(yield* bridge.calls).toEqual([
+      expect.objectContaining({ tool: "view", access: "read", summary: "docs/shot.png" }),
+    ]);
+  }),
+);

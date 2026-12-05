@@ -23,5 +23,10 @@ export const CODE_MODE_LIMITS = {
   grepDefaultLimit: 100,
   grepMaxLimit: 500,
   grepMaxContextLines: 5,
+  // The approval shows a command whole, so one this long cannot be reviewed and is refused instead.
+  bashReviewableMaxChars: 4_000,
+  shellMaxSimpleCommands: 24,
+  shellMaxWords: 64,
+  shellMaxPaths: 64,
 } as const;
 export type CodeModeLimits = typeof CODE_MODE_LIMITS;

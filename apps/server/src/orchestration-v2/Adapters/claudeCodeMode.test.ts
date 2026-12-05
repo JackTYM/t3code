@@ -19,10 +19,16 @@ describe("Claude Code Mode", () => {
     expect(CLAUDE_CODE_MODE_DISALLOWED_TOOLS).not.toContain("WebSearch");
   });
 
+  it("leaves Read on for PDFs, which only a PreToolUse guard keeps inside the workspace", () => {
+    expect(CLAUDE_CODE_MODE_DISALLOWED_TOOLS).not.toContain("Read");
+    expect(CLAUDE_CODE_MODE_INSTRUCTIONS).toContain("Read opens only PDFs");
+  });
+
   it("names the one tool the model should call and the namespace it sees", () => {
     expect(CLAUDE_CODE_MODE_INSTRUCTIONS).toContain("mcp__t3-code__execute_script");
-    for (const name of ["read", "glob", "grep", "bash", "write", "edit"]) {
+    for (const name of ["read", "glob", "grep", "bash", "write", "edit", "view"]) {
       expect(CLAUDE_CODE_MODE_INSTRUCTIONS).toContain(`tools.${name}`);
     }
+    expect(CLAUDE_CODE_MODE_INSTRUCTIONS).toContain('search("keyword")');
   });
 });

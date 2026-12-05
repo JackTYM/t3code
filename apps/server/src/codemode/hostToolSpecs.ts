@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { CODE_MODE_LIMITS as LIMITS } from "./limits.ts";
+import { VIEW_TOOL_SPEC } from "./viewTool.ts";
 
 const boundedInt = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isBetween({ minimum, maximum }));
@@ -20,7 +21,7 @@ const GrepMatch = Schema.Struct({
  */
 export const HOST_TOOL_SPECS = {
   read: {
-    description: `Read a text file in the workspace. Returns a window of lines (default ${LIMITS.readDefaultLines}, long lines cut at ${LIMITS.readMaxLineChars} chars, window capped at ${LIMITS.readMaxBytes / 1024} KiB); when truncated, call again with offset: nextOffset. Throws for missing, binary or out-of-workspace paths.`,
+    description: `Read a text file: up to ${LIMITS.readDefaultLines} lines from offset (default 1), long lines cut at ${LIMITS.readMaxLineChars} chars, window capped at ${LIMITS.readMaxBytes / 1024} KiB. When truncated, call again with offset: nextOffset. Throws for missing, binary or out-of-workspace paths.`,
     input: Schema.Struct({
       path: Schema.String,
       offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
@@ -38,7 +39,7 @@ export const HOST_TOOL_SPECS = {
     }),
   },
   glob: {
-    description: `List workspace files matching a glob such as "src/**/*.ts" (a pattern without "/" matches names at any depth). Respects .gitignore. Paths are relative to the workspace. At most ${LIMITS.globMaxLimit} results; check truncated.`,
+    description: `Files matching a glob such as "src/**/*.ts"; a pattern without "/" matches at any depth. path scopes a folder. Respects .gitignore. limit up to ${LIMITS.globMaxLimit}; check truncated and note.`,
     input: Schema.Struct({
       pattern: Schema.String,
       path: Schema.optionalKey(Schema.String),
@@ -47,10 +48,11 @@ export const HOST_TOOL_SPECS = {
     output: Schema.Struct({
       matches: Schema.Array(Schema.String),
       truncated: Schema.Boolean,
+      note: Schema.optionalKey(Schema.String),
     }),
   },
   grep: {
-    description: `Search file contents in the workspace (respects .gitignore). pattern is literal text unless regex: true. outputMode "content" (default) returns matches, "files" returns file paths, "count" returns matches per file. glob filters files, path scopes a directory, both after the workspace-wide search. At most ${LIMITS.grepMaxLimit} matches; check truncated and note.`,
+    description: `Search file contents (literal text unless regex: true; respects .gitignore, so ignored folders are never searched). path and glob narrow the search itself. outputMode "content" (default) returns matches, "files" paths, "count" matches per file. limit up to ${LIMITS.grepMaxLimit}; check truncated and note.`,
     input: Schema.Struct({
       pattern: Schema.String,
       path: Schema.optionalKey(Schema.String),
@@ -72,7 +74,7 @@ export const HOST_TOOL_SPECS = {
     }),
   },
   bash: {
-    description: `Run a shell command (bash) and wait for it. A non-zero exit is not an error: read exitCode. Each of stdout and stderr keeps its first ${LIMITS.bashReturnedHeadBytes / 1024} KiB and last ${LIMITS.bashReturnedTailBytes / 1024} KiB. stdin is closed. On timeout (default ${LIMITS.bashDefaultTimeoutMs / 1000}s, max ${LIMITS.bashMaxTimeoutMs / 1000}s) the command is killed, timedOut is true and only partial stdout is returned. May ask the user for approval and can be declined.`,
+    description: `Run a shell command and wait. A non-zero exit is not an error: read exitCode. stdout and stderr each keep their first ${LIMITS.bashReturnedHeadBytes / 1024} KiB and last ${LIMITS.bashReturnedTailBytes / 1024} KiB. Default timeout ${LIMITS.bashDefaultTimeoutMs / 1000} s (max ${LIMITS.bashMaxTimeoutMs / 1000} s), then it is killed and timedOut is true. stdin is closed.`,
     input: Schema.Struct({
       command: Schema.String,
       cwd: Schema.optionalKey(Schema.String),
@@ -88,7 +90,7 @@ export const HOST_TOOL_SPECS = {
     }),
   },
   write: {
-    description: `Create or overwrite a text file in the workspace with contents (at most ${LIMITS.writeMaxBytes / 1024 / 1024} MiB). Creates parent folders; refuses .git. May ask the user for approval and can be declined.`,
+    description: `Create or overwrite a text file (at most ${LIMITS.writeMaxBytes / 1024 / 1024} MiB), creating parent folders; refuses .git.`,
     input: Schema.Struct({
       path: Schema.String,
       contents: Schema.String,
@@ -100,7 +102,7 @@ export const HOST_TOOL_SPECS = {
     }),
   },
   edit: {
-    description: `Replace exact text in a file. oldString must occur exactly once unless replaceAll: true; otherwise it throws, so add surrounding context. Throws if oldString is missing or identical to newString, or the file is binary or over 1 MiB. May ask the user for approval and can be declined.`,
+    description: `Replace exact text. oldString must occur once unless replaceAll: true. Throws if oldString is missing or identical to newString, or the file is binary or over 1 MiB.`,
     input: Schema.Struct({
       path: Schema.String,
       oldString: Schema.String,
@@ -112,4 +114,5 @@ export const HOST_TOOL_SPECS = {
       replacements: Schema.Number,
     }),
   },
+  view: VIEW_TOOL_SPEC,
 } as const;

@@ -1241,3 +1241,102 @@ it.live.each([
     ).toEqual(expected);
   }).pipe(Effect.scoped, Effect.provide(testLayer)),
 );
+
+it.effect("puts a content scope in front of the query, so the cap applies inside it", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const grep = vi.fn(async (_query: string, _options?: GrepOptions) => ({
+        ok: true as const,
+        value: {
+          items: [],
+          totalMatched: 0,
+          totalFilesSearched: 0,
+          totalFiles: 0,
+          filteredFileCount: 0,
+          nextCursor: null,
+        } satisfies GrepResult,
+      }));
+      const finder = {
+        destroy: vi.fn(),
+        waitForIndexReady: vi.fn(async () => ({ ok: true as const, value: true })),
+        getScanProgressAsync: async () => ({
+          ok: true as const,
+          value: { isScanning: false, isWarmupComplete: true },
+        }),
+        watchAsync: async () => ({ ok: true as const, value: () => undefined }),
+        grepAsync: grep,
+      } as unknown as FileFinder;
+      vi.spyOn(FileFinder, "create").mockReturnValueOnce({ ok: true, value: finder });
+
+      const searchIndex = yield* WorkspaceSearchIndex.make("/workspace/project", "content");
+      const search = (scope?: { readonly directory?: string; readonly glob?: string }) =>
+        searchIndex.searchContents({
+          query: "needle",
+          limit: 10,
+          caseSensitive: true,
+          wholeWord: false,
+          useRegex: false,
+          ...(scope === undefined ? {} : { scope }),
+        });
+      yield* search();
+      yield* search({ directory: "src/my dir" });
+      yield* search({ directory: "src", glob: "**/*.ts" });
+      yield* search({ glob: "**/*.test.ts" });
+      yield* search({ glob: "has space" });
+      expect(grep.mock.calls.map(([query]) => query)).toEqual([
+        "needle",
+        "src/my*dir/** needle",
+        "src/**/*.ts needle",
+        "**/*.test.ts needle",
+        "needle",
+      ]);
+    }),
+  ).pipe(Effect.provide(testLayer)),
+);
+
+it.live("keeps a content scope while git grep answers for a warming index", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const vcsProcess = yield* VcsProcess.VcsProcess;
+    const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-content-scope-" });
+    yield* vcsProcess.run({ operation: "test.gitInit", command: "git", args: ["init"], cwd });
+    for (const relativePath of ["src/a.ts", "src2/b.ts", "my dir/c.ts", "top.ts"]) {
+      yield* fileSystem.makeDirectory(path.dirname(path.join(cwd, relativePath)), {
+        recursive: true,
+      });
+      yield* fileSystem.writeFileString(path.join(cwd, relativePath), "needle\n");
+    }
+    const finder = {
+      destroy: vi.fn(),
+      waitForIndexReady: vi.fn(async () => ({ ok: true as const, value: false })),
+      getScanProgressAsync: async () => ({
+        ok: true as const,
+        value: { isScanning: false, isWarmupComplete: false },
+      }),
+      watchAsync: async () => ({ ok: true as const, value: () => undefined }),
+      grepAsync: vi.fn(),
+    } as unknown as FileFinder;
+    vi.spyOn(FileFinder, "create").mockReturnValueOnce({ ok: true, value: finder });
+
+    const searchIndex = yield* WorkspaceSearchIndex.make(cwd, "content");
+    const pathsFor = (scope?: { readonly directory?: string; readonly glob?: string }) =>
+      searchIndex
+        .searchContents({
+          query: "needle",
+          limit: 10,
+          caseSensitive: true,
+          wholeWord: false,
+          useRegex: false,
+          ...(scope === undefined ? {} : { scope }),
+        })
+        .pipe(Effect.map((result) => result.matches.map((match) => match.path).toSorted()));
+
+    expect(yield* pathsFor()).toEqual(["my dir/c.ts", "src/a.ts", "src2/b.ts", "top.ts"]);
+    expect(yield* pathsFor({ directory: "src" })).toEqual(["src/a.ts"]);
+    expect(yield* pathsFor({ directory: "my dir" })).toEqual(["my dir/c.ts"]);
+    expect(yield* pathsFor({ directory: "src", glob: "**/*.ts" })).toEqual(["src/a.ts"]);
+    expect(yield* pathsFor({ glob: "**/b.ts" })).toEqual(["src2/b.ts"]);
+    expect(yield* pathsFor({ directory: "missing" })).toEqual([]);
+  }).pipe(Effect.provide(testLayer)),
+);

@@ -1,7 +1,15 @@
 import type { CodeModeToolName, ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { accessOf, decide, summarizeCall, type PolicyContext } from "./policy.ts";
+import {
+  accessOf,
+  decide,
+  isSearchCall,
+  settleInside,
+  summarizeCall,
+  summarizeSearch,
+  type PolicyContext,
+} from "./policy.ts";
 
 const TOOLS: ReadonlyArray<CodeModeToolName> = ["read", "glob", "grep", "write", "edit", "bash"];
 const RUNTIME_MODES: ReadonlyArray<RuntimeMode> = [
@@ -50,27 +58,70 @@ describe("decide", () => {
     }
   });
 
-  // [runtime mode, edit decision, shell decision] outside plan and the read-only sandbox.
+  // [runtime mode, edit decision, read-only shell decision, other shell decision] outside plan
+  // and the read-only sandbox.
   const MATRIX = [
-    ["approval-required", "ask", "ask"],
-    ["auto-accept-edits", "allow", "ask"],
-    ["auto", "allow", "ask"],
-    ["full-access", "allow", "allow"],
+    ["approval-required", "ask", "allow-if-inside", "ask"],
+    ["auto-accept-edits", "allow", "allow-if-inside", "ask"],
+    ["auto", "allow", "allow-if-inside", "ask"],
+    ["full-access", "allow", "allow", "allow"],
   ] as const;
 
-  it.each(MATRIX)("%s: writes and edits %s, shell %s", (runtimeMode, edits, shell) => {
-    for (const tool of ["write", "edit"] as const) {
-      expect(decide(context({ runtimeMode }), { tool, input: { path: "a.ts" } }).kind).toBe(edits);
-    }
-    expect(decide(context({ runtimeMode }), { tool: "bash", input: { command: "ls" } }).kind).toBe(
-      shell,
-    );
+  it.each(MATRIX)(
+    "%s: writes and edits %s, read-only shell %s, other shell %s",
+    (runtimeMode, edits, readOnlyShell, otherShell) => {
+      for (const tool of ["write", "edit"] as const) {
+        expect(decide(context({ runtimeMode }), { tool, input: { path: "a.ts" } }).kind).toBe(
+          edits,
+        );
+      }
+      const shell = (command: string) =>
+        decide(context({ runtimeMode }), { tool: "bash", input: { command } }).kind;
+      expect(shell("ls")).toBe(readOnlyShell);
+      expect(shell("npm test")).toBe(otherShell);
+      expect(shell("ls > out.txt")).toBe(otherShell);
+    },
+  );
+
+  it("carries the arguments, the cwd and the approval question of a read-only command", () => {
+    expect(
+      decide(context(), { tool: "bash", input: { command: "rg foo src", cwd: "pkg" } }),
+    ).toEqual({
+      kind: "allow-if-inside",
+      paths: ["src"],
+      repoWide: false,
+      cwd: "pkg",
+      question: "rg foo src",
+    });
+    expect(decide(context(), { tool: "bash", input: { command: "git log -3" } })).toEqual({
+      kind: "allow-if-inside",
+      paths: [],
+      repoWide: false,
+      question: "git log -3",
+    });
+    expect(decide(context(), { tool: "bash", input: { command: "git diff" } })).toMatchObject({
+      kind: "allow-if-inside",
+      repoWide: true,
+    });
+  });
+
+  it("still denies a read-only command in plan mode and a read-only sandbox", () => {
+    const input = { command: "ls" };
+    expect(decide(context({ interactionMode: "plan" }), { tool: "bash", input }).kind).toBe("deny");
+    expect(decide(context({ readOnlySandbox: true }), { tool: "bash", input }).kind).toBe("deny");
+  });
+
+  it("asks again, with the same question, when the path check fails", () => {
+    const decision = decide(context(), { tool: "bash", input: { command: "cat a" } });
+    if (decision.kind !== "allow-if-inside") throw new Error("expected allow-if-inside");
+    expect(settleInside(decision, true)).toEqual({ kind: "allow" });
+    expect(settleInside(decision, false)).toEqual({ kind: "ask", question: "cat a" });
   });
 
   it("asks with the summary of the call as the question", () => {
-    expect(decide(context(), { tool: "bash", input: { command: "git status" } })).toEqual({
+    expect(decide(context(), { tool: "bash", input: { command: "git push" } })).toEqual({
       kind: "ask",
-      question: "git status",
+      question: "git push",
     });
     expect(decide(context(), { tool: "edit", input: { path: "src/a.ts" } })).toEqual({
       kind: "ask",
@@ -99,6 +150,9 @@ describe("decide", () => {
 
   it("refuses a command too long to review, but only where it would ask", () => {
     const input = { command: `echo ${"x".repeat(5_000)}` };
+    expect(decide(context({ runtimeMode: "auto" }), { tool: "bash", input })).toMatchObject({
+      kind: "deny",
+    });
     expect(decide(context(), { tool: "bash", input })).toMatchObject({ kind: "deny" });
     expect(decide(context({ runtimeMode: "full-access" }), { tool: "bash", input })).toEqual({
       kind: "allow",
@@ -253,5 +307,28 @@ describe("summarizeCall", () => {
     expect(summarizeCall("bash", undefined)).toBe("");
     expect(summarizeCall("read", { path: 42 })).toBe("");
     expect(summarizeCall("grep", null)).toBe("");
+  });
+});
+
+describe("search", () => {
+  it("recognizes only the library's own lookup", () => {
+    expect(isSearchCall("search")).toBe(true);
+    for (const name of ["github.search", "Search", "tools.search", "", "read"]) {
+      expect(isSearchCall(name)).toBe(false);
+    }
+  });
+
+  it("summarizes the query, a browse and a namespace on one line", () => {
+    expect(summarizeSearch({ query: "issues" })).toBe("issues");
+    expect(summarizeSearch({})).toBe("(browse)");
+    expect(summarizeSearch({ query: "  " })).toBe("(browse)");
+    expect(summarizeSearch({ query: "pr", namespace: "github" })).toBe("pr in github");
+    expect(summarizeSearch({ namespace: "github" })).toBe("(browse) in github");
+    expect(summarizeSearch("not an object")).toBe("(browse)");
+  });
+
+  it("reveals what hides in a query and clips it", () => {
+    expect(summarizeSearch({ query: "a\nb\u202ec" })).toBe("a b\\u{202e}c");
+    expect(summarizeSearch({ query: "x".repeat(300) })).toHaveLength(120);
   });
 });

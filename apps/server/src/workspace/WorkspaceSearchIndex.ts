@@ -38,6 +38,11 @@ import { PROJECT_FAVICON_EXTENSIONS, isProjectFaviconPath } from "@t3tools/share
 import { scoreSubsequenceMatch } from "@t3tools/shared/searchRanking";
 
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import {
+  type ContentSearchScope,
+  fffScopeConstraint,
+  gitScopePathspecs,
+} from "./contentSearchScope.ts";
 import { type IgnoreDecision, type IgnoreFile, parseIgnoreFile } from "./IgnorePatterns.ts";
 
 // fff-node's native library stays external; single-executables require disk packages instead of importing them.
@@ -59,7 +64,7 @@ const WORKSPACE_INDEX_SCAN_TIMEOUT_MS = 15_000;
 const PASSIVE_REFRESH_INTERVAL_MS = 60_000;
 export const WORKSPACE_INDEX_IDLE_TTL = "15 minutes";
 const CONTENT_SEARCH_TIME_BUDGET_MS = 250;
-const CONTENT_SEARCH_MAX_MATCHES_PER_FILE = 100;
+export const CONTENT_SEARCH_MAX_MATCHES_PER_FILE = 100;
 const GIT_GREP_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 // fff's lineContent cap; matches past it are reported without ranges.
 const CONTENT_LINE_MAX_LENGTH = 512;
@@ -148,7 +153,7 @@ export class WorkspaceSearchIndex extends Context.Service<
       imageOnly?: boolean,
     ) => Effect.Effect<ProjectSearchEntriesResult, WorkspaceSearchIndexSearchFailed>;
     readonly searchContents: (
-      input: Omit<ProjectSearchContentsInput, "cwd">,
+      input: Omit<ProjectSearchContentsInput, "cwd"> & { readonly scope?: ContentSearchScope },
     ) => Effect.Effect<
       ProjectSearchContentsResult,
       WorkspaceSearchIndexScanTimedOut | WorkspaceSearchIndexSearchFailed
@@ -852,6 +857,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
       readonly maxMatchesPerFile: number;
       readonly onlyMatching: boolean;
       readonly wholeWord: boolean;
+      readonly pathspecs: ReadonlyArray<string>;
     },
   ) {
     const grep = (extraArgs: ReadonlyArray<string>, pathspecs: ReadonlyArray<string>) =>
@@ -895,7 +901,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
         appendTruncationMarker: false,
       });
     return yield* Effect.gen(function* () {
-      const main = yield* grep([], []);
+      const main = yield* grep([], options.pathspecs);
       // A truncated first pass ends mid-record, so nothing can follow it.
       if (reincludedPaths.length === 0 || main.exitCode > 1 || main.stdoutTruncated) return main;
       const reincluded = yield* grep(
@@ -931,12 +937,13 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
   // fff's grep before its content index is ready opens every file itself, as slowly as the build.
   // None when git cannot search this folder (not a repository, git missing, no PCRE for a regex).
   const searchContentsWithGit = Effect.fn("WorkspaceSearchIndex.searchContentsWithGit")(function* (
-    input: Omit<ProjectSearchContentsInput, "cwd">,
+    input: Omit<ProjectSearchContentsInput, "cwd"> & { readonly scope?: ContentSearchScope },
   ): Effect.fn.Return<Option.Option<ProjectSearchContentsResult>> {
     const options = {
       ignoreCase: !input.caseSensitive,
       maxMatchesPerFile: CONTENT_SEARCH_MAX_MATCHES_PER_FILE,
       onlyMatching: false,
+      pathspecs: gitScopePathspecs(input.scope),
       // As with fff, git drops substring hits itself, so they do not use up `-m` on a file. Git's
       // word bytes are ASCII: a hit the JS word check accepts always passes `-w`, and so does a
       // longer word whose next letter is not ASCII.
@@ -1518,6 +1525,10 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
     let { searchQuery, regexMode } = wholeWordPrefilter
       ? { searchQuery: wholeWordPrefilter.pattern, regexMode: true }
       : buildContentSearchQuery(input);
+    // The constraint goes first in the query, so the match cap and time budget apply inside the scope.
+    const scopeConstraint = fffScopeConstraint(input.scope);
+    const scoped = (query: string) =>
+      scopeConstraint === undefined ? query : `${scopeConstraint} ${query}`;
     const deadline = performance.now() + CONTENT_SEARCH_TIME_BUDGET_MS;
     // Grep cursors advance per file; whole-word filtering needs enough raw candidates before advancing.
     const rawPageSize = input.wholeWord
@@ -1531,7 +1542,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
     do {
       const remainingTimeBudgetMs = Math.max(1, Math.ceil(deadline - performance.now()));
       const result = yield* runSearch(input.query, input.limit, "grep", () =>
-        finder.grepAsync(searchQuery, {
+        finder.grepAsync(scoped(searchQuery), {
           mode: regexMode ? "regex" : "plain",
           smartCase: !input.caseSensitive && !regexMode,
           maxMatchesPerFile: Math.min(CONTENT_SEARCH_MAX_MATCHES_PER_FILE, rawPageSize),

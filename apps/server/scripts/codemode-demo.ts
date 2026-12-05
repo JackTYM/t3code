@@ -19,6 +19,7 @@ import * as Ref from "effect/Ref";
 
 import { CodeModeToolkit } from "../src/mcp/toolkits/codeMode/tools.ts";
 import { make } from "../src/codemode/CodeModeService.ts";
+import { CodeModeMcpBridge, EMPTY_MCP_SURFACE } from "../src/codemode/mcp/McpToolBridge.ts";
 import { HOST_TOOL_CATALOG } from "../src/codemode/hostTools.ts";
 import * as ThreadManagementService from "../src/orchestration-v2/ThreadManagementService.ts";
 import * as ServerConfig from "../src/config.ts";
@@ -70,6 +71,7 @@ const makeHarness = Effect.gen(function* () {
     Layer.mock(WorkspaceFolders.WorkspaceFolders)({
       forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
     }),
+    Layer.mock(CodeModeMcpBridge)({ attach: () => Effect.succeed(EMPTY_MCP_SURFACE) }),
   );
   const service = yield* make().pipe(Effect.provide(services));
   return { service, workspace };
@@ -211,7 +213,8 @@ const tasks: ReadonlyArray<Task> = [
 const runOffline = Effect.gen(function* () {
   const { service, workspace } = yield* makeHarness;
   const approver = { ask: () => Effect.succeed("accepted" as const) };
-  const run = (code: string) => service.run({ threadId, code, approver });
+  const run = (code: string) =>
+    service.run({ threadId, code, approver }).pipe(Effect.map((output) => output.result));
 
   const rows: Array<{ name: string; scripted: Measure; stepwise: Measure; outcomes: string }> = [];
   for (const task of tasks) {
@@ -380,7 +383,7 @@ const runLocalModel = Effect.gen(function* () {
     for (const call of reply.tool_calls) {
       const code = (JSON.parse(call.function.arguments) as { code?: string }).code ?? "";
       console.log(`\n[round trip ${roundTrips}] execute_script:\n${code}`);
-      const result = yield* service.run({ threadId, code, approver });
+      const { result } = yield* service.run({ threadId, code, approver });
       const content = JSON.stringify(result);
       toolBytes += bytes(content);
       console.log(

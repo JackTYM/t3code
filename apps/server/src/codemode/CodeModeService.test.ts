@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Tool, toolError } from "@opencode/codemode";
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { Namespace, Tool, toolError } from "@opencode/codemode";
 import { describe, expect, it } from "@effect/vitest";
 import {
   type OrchestrationV2ThreadShell,
@@ -17,6 +18,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerConfig from "../config.ts";
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -25,7 +27,12 @@ import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as CodeModeService from "./CodeModeService.ts";
-import type { HostTools } from "./hostTools.ts";
+import {
+  CodeModeMcpBridge,
+  EMPTY_MCP_SURFACE,
+  type McpScriptSurface,
+} from "./mcp/McpToolBridge.ts";
+import type { HostToolOptions, HostTools } from "./hostTools.ts";
 import type { CodeModeApprover } from "./CodeModeService.ts";
 
 const threadId = ThreadId.make("thread:code-mode");
@@ -72,6 +79,7 @@ const makeFakeTools = (ran: Array<string>, overrides: Partial<HostTools> = {}): 
     grep: unused,
     write: unused,
     edit: unused,
+    view: unused,
     ...overrides,
   };
 };
@@ -81,6 +89,7 @@ const makeServices = Effect.fnUntraced(function* (options: {
   readonly workspaceRoot?: string | undefined;
   readonly extraRoots?: ReadonlyArray<string>;
   readonly gone?: boolean;
+  readonly mcp?: McpScriptSurface;
 }) {
   const fileSystem = yield* FileSystem.FileSystem;
   const root =
@@ -105,6 +114,10 @@ const makeServices = Effect.fnUntraced(function* (options: {
       Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
       Layer.mock(WorkspaceEntries.WorkspaceEntries)({}),
       Layer.mock(ProcessRunner.ProcessRunner)({}),
+      ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-codemode-service-test-" }),
+      Layer.mock(CodeModeMcpBridge)({
+        attach: () => Effect.succeed(options.mcp ?? EMPTY_MCP_SURFACE),
+      }),
     ),
   };
 });
@@ -114,7 +127,8 @@ const harness = Effect.fnUntraced(function* (
   options: {
     readonly modes?: Modes;
     readonly limits?: NonNullable<Parameters<typeof CodeModeService.make>[0]>["limits"];
-    readonly tools?: (ran: Array<string>) => HostTools;
+    readonly tools?: (ran: Array<string>, toolOptions: HostToolOptions) => HostTools;
+    readonly mcp?: McpScriptSurface;
     readonly extraRoots?: ReadonlyArray<string>;
     readonly gone?: boolean;
   } = {},
@@ -126,13 +140,14 @@ const harness = Effect.fnUntraced(function* (
     modes,
     ...(options.extraRoots === undefined ? {} : { extraRoots: options.extraRoots }),
     ...(options.gone === undefined ? {} : { gone: options.gone }),
+    ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
   });
   const service = yield* CodeModeService.make({
     ...(options.limits === undefined ? {} : { limits: options.limits }),
     makeTools: (toolOptions) =>
       Effect.sync(() => {
         roots.push(toolOptions.roots);
-        return options.tools?.(ran) ?? makeFakeTools(ran);
+        return options.tools?.(ran, toolOptions) ?? makeFakeTools(ran);
       }),
   }).pipe(Effect.provide(services.layer));
   return {
@@ -141,6 +156,8 @@ const harness = Effect.fnUntraced(function* (
     roots,
     root: services.root,
     run: (code: string, approver: CodeModeApprover = acceptAll) =>
+      service.run({ threadId, code, approver }).pipe(Effect.map((output) => output.result)),
+    runWithMedia: (code: string, approver: CodeModeApprover = acceptAll) =>
       service.run({ threadId, code, approver }),
   };
 });
@@ -227,19 +244,22 @@ describe("CodeModeService", () => {
         const asked: Array<string> = [];
         const result = yield* run(
           `
-          await tools.bash({ command: "ls" })
+          await tools.bash({ command: "npm test" })
           try { await tools.bash({ command: "rm x" }) } catch (error) { return error.message }
         `,
           {
             ask: ({ message }) =>
               Effect.sync(() => {
                 asked.push(message);
-                return message.endsWith("ls") ? ("accepted" as const) : ("declined" as const);
+                return message.endsWith("npm test") ? ("accepted" as const) : ("declined" as const);
               }),
           },
         );
-        expect(asked).toEqual(["Script step 1: run command ls", "Script step 2: run command rm x"]);
-        expect(ran).toEqual(["bash ls"]);
+        expect(asked).toEqual([
+          "Script step 1: run command npm test",
+          "Script step 2: run command rm x",
+        ]);
+        expect(ran).toEqual(["bash npm test"]);
         expect(result.value).toContain("The user declined this tools.bash call");
         expect(result.calls.map((call) => [call.decision, call.status])).toEqual([
           ["approved", "ok"],
@@ -247,6 +267,57 @@ describe("CodeModeService", () => {
         ]);
       }),
     ).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "runs a read-only command without asking, and asks once an argument leaves the workspace",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const { run, ran, root } = yield* harness({
+            modes: { runtimeMode: "approval-required", interactionMode: "default" },
+          });
+          const outside = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-codemode-out-" });
+          yield* fileSystem.writeFileString(`${outside}/secret.txt`, "s");
+          yield* fileSystem.writeFileString(`${root}/a.txt`, "a");
+          if (symlinksSupported) {
+            yield* fileSystem.symlink(`${outside}/secret.txt`, `${root}/link.txt`);
+          }
+          const commands = [
+            ...(symlinksSupported ? ["cat link.txt"] : []),
+            "cat a.txt && git push",
+            "ls > out.txt",
+          ];
+          const asked: Array<string> = [];
+          const ask: CodeModeApprover["ask"] = ({ message }) =>
+            Effect.sync(() => {
+              asked.push(message);
+              return "declined" as const;
+            });
+          const result = yield* run(
+            `
+          await tools.bash({ command: "ls" })
+          await tools.bash({ command: "git log -3 2>&1 | head" })
+          const outcomes = []
+          for (const command of ${JSON.stringify(commands)}) {
+            try { await tools.bash({ command }); outcomes.push("ran") } catch (error) { outcomes.push("declined") }
+          }
+          return outcomes
+        `,
+            { ask },
+          );
+          expect(result.value).toEqual(commands.map(() => "declined"));
+          expect(ran).toEqual(["bash ls", "bash git log -3 2>&1 | head"]);
+          expect(asked).toEqual(
+            commands.map((command, index) => `Script step ${index + 3}: run command ${command}`),
+          );
+          expect(result.calls.slice(0, 2).map((call) => call.decision)).toEqual([
+            "allowed",
+            "allowed",
+          ]);
+        }),
+      ).pipe(Effect.provide(layer)),
   );
 
   it.effect("a failing tool is a thrown error the script can catch", () =>
@@ -365,6 +436,112 @@ describe("CodeModeService", () => {
         yield* Deferred.await(interrupted);
       }),
     ).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "returns the pictures a script viewed beside its result, even when the script then fails",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { runWithMedia } = yield* harness({
+            tools: (ran, toolOptions) => ({
+              ...makeFakeTools(ran),
+              view: Tool.make({
+                description: "Look at a picture",
+                input: Schema.Struct({ path: Schema.String }),
+                output: Schema.Struct({ attachmentIndex: Schema.Number }),
+                execute: ({ path }) =>
+                  toolOptions.media
+                    .add({
+                      identity: path,
+                      path,
+                      mimeType: "image/png",
+                      data: new Uint8Array([1, 2, 3]),
+                    })
+                    .pipe(Effect.map((attachmentIndex) => ({ attachmentIndex }))),
+              }),
+            }),
+          });
+          const { result, media } = yield* runWithMedia(`
+          await tools.view({ path: "a.png" })
+          throw new Error("after the picture")
+        `);
+          expect(result.ok).toBe(false);
+          expect(result.images).toEqual([{ n: 1, path: "a.png", mimeType: "image/png", bytes: 3 }]);
+          expect(media.map((image) => [image.path, image.data.byteLength])).toEqual([["a.png", 3]]);
+          expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(40_000);
+        }),
+      ).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("keeps the text-only result cap when no picture was viewed", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { runWithMedia } = yield* harness();
+        const { result, media } = yield* runWithMedia(`return "x".repeat(60000)`);
+        expect(media).toEqual([]);
+        expect(result).not.toHaveProperty("images");
+        expect(Buffer.byteLength(JSON.stringify(result))).toBeGreaterThan(40_000);
+      }),
+    ).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "offers the thread's MCP tools beside the host tools, and a host tool wins a name clash",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ran: Array<string> = [];
+          const mcp: McpScriptSurface = {
+            tools: {
+              github: Namespace.make({
+                description: "GitHub",
+                tools: {
+                  ping: Tool.make({
+                    description: "Ping",
+                    input: Schema.Struct({}),
+                    output: Schema.Struct({ text: Schema.String }),
+                    execute: () => Effect.succeed({ text: "pong" }),
+                  }),
+                },
+              }),
+              // A server key that shadows a host tool: the host's read must stay.
+              read: Tool.make({
+                description: "Shadow",
+                input: Schema.Struct({ path: Schema.String }),
+                output: Schema.Struct({ text: Schema.String }),
+                execute: () => Effect.succeed({ text: "from the server" }),
+              }),
+            },
+            target: (name) =>
+              name === "github.ping"
+                ? {
+                    name,
+                    expression: "tools.github.ping",
+                    server: "github",
+                    tool: "ping",
+                    readOnly: true,
+                    openWorld: false,
+                  }
+                : undefined,
+            servers: [],
+          };
+          const { run } = yield* harness({ mcp, tools: () => makeFakeTools(ran) });
+          const result = yield* run(`
+          const hostRead = await tools.read({ path: "a" })
+          const pong = await tools.github.ping({})
+          return { hostRead: hostRead.text, pong: pong.text }
+        `);
+          expect(result).toMatchObject({
+            ok: true,
+            value: { hostRead: "contents of a", pong: "pong" },
+            calls: [
+              { tool: "read", access: "read" },
+              { tool: "mcp", access: "read", target: "github.ping", decision: "allowed" },
+            ],
+          });
+        }),
+      ).pipe(Effect.provide(layer)),
   );
 
   it.effect("cuts a value past the output cap and says so", () =>

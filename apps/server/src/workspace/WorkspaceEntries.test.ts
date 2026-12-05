@@ -1251,6 +1251,66 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         });
       }),
     );
+
+    it.effect(
+      "applies a scope before the match cap, so it finds hits the whole workspace would cut off",
+      () =>
+        Effect.gen(function* () {
+          const cwd = yield* makeTempDir({ prefix: "t3code-workspace-content-scope-", git: true });
+          yield* Effect.forEach(
+            Array.from({ length: 600 }, (_, index) => index),
+            (index) => writeTextFile(cwd, `bulk/f${index}.txt`, "hit\n"),
+            { concurrency: 16 },
+          );
+          yield* writeTextFile(cwd, "src/only.ts", "hit\n");
+          yield* writeTextFile(cwd, "src/sub/deep.md", "hit\n");
+          yield* writeTextFile(cwd, "src2/other.ts", "hit\n");
+          yield* writeTextFile(cwd, "my dir/spaced.ts", "hit\n");
+          yield* writeTextFile(cwd, ".gitignore", "src/sub/ignored/\n");
+          yield* writeTextFile(cwd, "src/sub/ignored/x.ts", "hit\n");
+
+          const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+          const search = (scope?: { readonly directory?: string; readonly glob?: string }) =>
+            workspaceEntries
+              .searchContents({
+                cwd,
+                query: "hit",
+                limit: 500,
+                caseSensitive: true,
+                wholeWord: false,
+                useRegex: false,
+                ...(scope === undefined ? {} : { scope }),
+              })
+              .pipe(
+                Effect.map((result) => ({
+                  paths: result.matches.map((match) => match.path).toSorted(),
+                  truncated: result.truncated,
+                })),
+              );
+
+          const unscoped = yield* search();
+          expect(unscoped.truncated).toBe(true);
+          expect(unscoped.paths).toHaveLength(500);
+          // Asked twice: a git-grep answer while the index warms and an fff answer after it must agree.
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            expect(yield* search({ directory: "src" })).toEqual({
+              paths: ["src/only.ts", "src/sub/deep.md"],
+              truncated: false,
+            });
+            expect(yield* search({ directory: "src", glob: "**/*.ts" })).toMatchObject({
+              paths: expect.arrayContaining(["src/only.ts"]),
+            });
+            expect(yield* search({ directory: "my dir" })).toEqual({
+              paths: ["my dir/spaced.ts"],
+              truncated: false,
+            });
+            expect(yield* search({ directory: "missing" })).toEqual({
+              paths: [],
+              truncated: false,
+            });
+          }
+        }),
+    );
   });
 
   describe("browse", () => {
