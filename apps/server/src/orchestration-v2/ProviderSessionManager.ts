@@ -3067,6 +3067,12 @@ export const layerWithOptions = (
                       ),
                   }),
                   turnMetrics("interrupt"),
+                  // Whether or not the provider answered: the turn's cards are gone either way.
+                  Effect.ensuring(
+                    input.providerThread.appThreadId === null
+                      ? Effect.void
+                      : mcpSessions.turnStopped(input.providerThread.appThreadId),
+                  ),
                 ),
               ),
             ),

@@ -75,6 +75,12 @@ export class McpProviderSessions extends Context.Service<
     readonly set: (config: McpProviderSessionConfig) => Effect.Effect<void>;
     readonly read: (threadId: ThreadId) => Effect.Effect<McpProviderSessionConfig | undefined>;
     readonly clear: (threadId: ThreadId) => Effect.Effect<void>;
+    // Work that waits on a person's answer to a card (a parked script) cannot be answered once the
+    // turn that showed the card is stopped, so it registers here to be released then.
+    readonly onTurnStopped: (
+      release: (threadId: ThreadId) => Effect.Effect<void>,
+    ) => Effect.Effect<void>;
+    readonly turnStopped: (threadId: ThreadId) => Effect.Effect<void>;
     readonly recordHtmlRender: (
       threadId: ThreadId,
       input: {
@@ -264,6 +270,9 @@ const make = Effect.gen(function* () {
     epochs: new Map(),
   });
   const approvalRequests = yield* Ref.make(new Map<ThreadId, ReadonlyArray<KeptApprovalRequest>>());
+  const turnStopListeners = yield* Ref.make<
+    ReadonlyArray<(threadId: ThreadId) => Effect.Effect<void>>
+  >([]);
   const approvalRequestsShownBy = yield* Ref.make<ReadonlySet<ProviderInstanceId>>(new Set());
   const toolResultImagesRecoveredBy = yield* Ref.make<ReadonlySet<ProviderInstanceId>>(new Set());
   const withoutThread = <A>(kept: ReadonlyMap<ThreadId, A>, threadId: ThreadId) => {
@@ -319,6 +328,12 @@ const make = Effect.gen(function* () {
         ),
         Effect.andThen(Ref.update(approvalRequests, (kept) => withoutThread(kept, threadId))),
       );
+    }),
+    onTurnStopped: Effect.fn("McpProviderSessions.onTurnStopped")(function (release) {
+      return Ref.update(turnStopListeners, (kept) => [...kept, release]);
+    }),
+    turnStopped: Effect.fn("McpProviderSessions.turnStopped")(function* (threadId) {
+      for (const release of yield* Ref.get(turnStopListeners)) yield* release(threadId);
     }),
     recordHtmlRender: Effect.fn("McpProviderSessions.recordHtmlRender")(
       function (threadId, input, reference) {

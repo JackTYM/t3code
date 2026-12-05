@@ -334,3 +334,16 @@ describe("McpProviderSessions approval requests", () => {
     }).pipe(Effect.provide(McpProviderSessions.layer)),
   );
 });
+
+describe("McpProviderSessions turn stops", () => {
+  it.effect("tells every listener which thread's turn was stopped", () =>
+    Effect.gen(function* () {
+      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const seen: Array<string> = [];
+      yield* sessions.onTurnStopped((id) => Effect.sync(() => void seen.push(`a:${id}`)));
+      yield* sessions.onTurnStopped((id) => Effect.sync(() => void seen.push(`b:${id}`)));
+      yield* sessions.turnStopped(ThreadId.make("thread-stopped"));
+      assert.deepEqual(seen, ["a:thread-stopped", "b:thread-stopped"]);
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+});

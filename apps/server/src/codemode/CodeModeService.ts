@@ -8,6 +8,7 @@ import type {
   OrchestrationV2ThreadShell,
   ThreadId,
 } from "@t3tools/contracts";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -207,6 +208,10 @@ export const make = Effect.fn("CodeModeService.make")(function* (
   const makeTools = options.makeTools ?? makeHostTools;
   const context = yield* Effect.context<Requirements>();
   const host = yield* makeRunHost<CodeModeRunOutput>();
+  // Stopping a turn removes the card a parked script waits on; without this it would hold its slot
+  // until the wait limit.
+  const sessions = yield* Effect.serviceOption(McpProviderSessions.McpProviderSessions);
+  if (Option.isSome(sessions)) yield* sessions.value.onTurnStopped(host.releaseThread);
 
   // The cwd first (relative paths resolve against it), then the task-folder worktrees. Real paths,
   // because containment compares against what the filesystem resolves.

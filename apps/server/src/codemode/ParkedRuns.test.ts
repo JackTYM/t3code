@@ -547,6 +547,55 @@ describe("ParkedRuns", () => {
       ),
     );
 
+    it.effect("releasing a thread ends its parked runs and no other thread's", () =>
+      withHost((host) =>
+        Effect.gen(function* () {
+          const interrupted = yield* Ref.make<ReadonlyArray<string>>([]);
+          const holders = new Map<string, Ref.Ref<string | undefined>>();
+          const park = (name: string, overrides: Partial<typeof identity>) =>
+            Effect.gen(function* () {
+              const holder = yield* Ref.make<string | undefined>(undefined);
+              holders.set(name, holder);
+              yield* fresh(
+                host,
+                (run) =>
+                  asking(
+                    ["s1"],
+                    [],
+                    holder,
+                  )(run).pipe(
+                    Effect.onInterrupt(() => Ref.update(interrupted, (list) => [...list, name])),
+                  ),
+                request().approver,
+                overrides,
+              );
+            });
+          const other = ThreadId.make("thread:other");
+          yield* park("mine", {});
+          yield* park("theirs", { threadId: other });
+
+          yield* host.releaseThread(threadId);
+
+          expect(yield* Ref.get(interrupted)).toEqual(["mine"]);
+          const lost = yield* Effect.flip(
+            host.continue({
+              ...identity,
+              token: yield* tokenOf(holders.get("mine")!),
+              approver: request().approver,
+            }),
+          );
+          expect(lost).toBeInstanceOf(ScriptRunLostError);
+          const kept = yield* host.continue({
+            ...identity,
+            threadId: other,
+            token: yield* tokenOf(holders.get("theirs")!),
+            approver: request({ state: "s1", answer: "accepted" }).approver,
+          });
+          expect(kept._tag).toBe("Finished");
+        }),
+      ),
+    );
+
     it.effect("closing the host's scope interrupts the runs that are parked", () =>
       Effect.gen(function* () {
         const scope = yield* Scope.make();

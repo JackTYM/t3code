@@ -87,6 +87,8 @@ interface ContinueInput extends Identity {
 export interface RunHost<A> {
   readonly start: (input: StartInput<A>) => Effect.Effect<RunReply<A>, ScriptRunLimitError>;
   readonly continue: (input: ContinueInput) => Effect.Effect<RunReply<A>, ScriptRunLostError>;
+  /** Ends the thread's runs that wait for an answer no request will bring any more. */
+  readonly releaseThread: (threadId: ThreadId) => Effect.Effect<void>;
 }
 
 interface Waiting {
@@ -318,5 +320,14 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
       return yield* attachedTo(run, answerThenWait(run, input.approver));
     });
 
-    return { start, continue: continueRun };
+    // The turn was stopped: its card is gone, so a run still parked on it can never be answered.
+    // A run a request is attached to ends with that request.
+    const releaseThread = Effect.fn("ParkedRuns.releaseThread")(function* (threadId: ThreadId) {
+      for (const run of (yield* Ref.get(registry)).values()) {
+        if (run.threadId !== threadId) continue;
+        if ((yield* Ref.get(run.waiting)) !== undefined) yield* abandon(run);
+      }
+    });
+
+    return { start, continue: continueRun, releaseThread };
   });
