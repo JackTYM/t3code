@@ -10,6 +10,7 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as McpAppRequests from "../mcpApps/McpAppRequests.ts";
 import * as SessionMcpServers from "../mcpServers/SessionMcpServers.ts";
+import * as McpSignInNotices from "../mcp/McpSignInNotices.ts";
 import * as McpSignIn from "../mcpApps/McpSignIn.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
@@ -163,6 +164,7 @@ const layerProviderSessionManagerProvided = ProviderSessionManager.layer.pipe(
       layerProviderEventIngestorProvided,
       ProjectionStore.layer,
       ProviderInstallationGate.layer,
+      ThreadCommandExecutor.layer,
     ),
   ),
 );
@@ -437,7 +439,16 @@ const layerSessionMcpServersProvided = SessionMcpServers.layer.pipe(
 );
 
 const layerMcpSignInProvided = McpSignIn.layer.pipe(
-  Layer.provide(Layer.merge(layerThreadManagementProvided, layerProviderSessionManagerProvided)),
+  Layer.provide(
+    Layer.mergeAll(
+      layerThreadManagementProvided,
+      layerProviderSessionManagerProvided,
+      ProjectionStore.layer,
+      McpSignInNotices.layer.pipe(
+        Layer.provide(Layer.mergeAll(ProjectionStore.layer, layerEventSink, IdAllocator.layer)),
+      ),
+    ),
+  ),
 );
 
 export const layer = Layer.mergeAll(

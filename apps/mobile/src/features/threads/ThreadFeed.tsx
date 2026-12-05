@@ -200,6 +200,7 @@ import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
+import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
 import { markdownReferenceDefinitions, withReferenceDefinitions } from "../../lib/markdownDocument";
 import { hasWideMarkdownBlock } from "../../lib/wideMarkdownBlocks";
@@ -267,7 +268,7 @@ import {
   type ThreadFeedMessage,
   messageFoldRunId,
   threadFeedEntryMatchesSource,
-} from "../../lib/threadActivity";
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import {
   historyGapSeamsByRow,
   type ThreadHistoryGapSeam,
@@ -448,6 +449,7 @@ export interface ThreadFeedProps {
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly replyEditing?: ThreadReplyEditing | null;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
+  readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
 }
 
 const USER_MESSAGE_COPY_MENU_ACTIONS = [
@@ -2261,6 +2263,7 @@ function renderFeedEntry(
         themeAppearance={props.themeAppearance}
         toolSurface={entry.toolSurface}
         toolIcon={entry.toolIcon}
+        toolSourceKey={entry.toolSourceKey}
         summaryToolIcon={entry.summaryToolIcon}
         hasFailure={entry.hasFailure}
         shimmer={entry.shimmer}
@@ -4655,14 +4658,22 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             />
           </View>
         ) : null}
-        <VideoPreviewModal source={expandedVideo} onRequestClose={closeVideoPreview} />
+        <VideoPreviewModal
+          source={expandedVideo}
+          onRequestClose={closeVideoPreview}
+          onAttachFile={props.onAttachPreviewFile}
+        />
         {setupDetailsOpen && props.worktreeSetup ? (
           <WorktreeSetupDetails
             {...props.worktreeSetup}
             onClose={() => setSetupDetailsThreadId(null)}
           />
         ) : null}
-        <FilePreviewModal source={expandedFile} onRequestClose={closeFilePreview} />
+        <FilePreviewModal
+          source={expandedFile}
+          onRequestClose={closeFilePreview}
+          onAttachFile={props.onAttachPreviewFile}
+        />
       </View>
     </PresentationSource>
   );
