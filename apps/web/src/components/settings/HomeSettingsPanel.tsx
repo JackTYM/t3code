@@ -184,11 +184,7 @@ function HomeSettingsContent({
                 disabled={!canOperate || busy}
                 onValueChange={pickRepairProject}
               >
-                <SelectTrigger
-                  size="sm"
-                  className="w-full min-w-0"
-                  aria-label={gt`Repair project`}
-                >
+                <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt`Repair project`}>
                   <SelectValue>{repairProject?.title ?? gt`None`}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>

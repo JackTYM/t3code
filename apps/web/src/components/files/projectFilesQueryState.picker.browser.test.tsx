@@ -7,6 +7,7 @@ import { userEvent } from "vite-plus/test/browser";
 const searches = vi.hoisted(() => ({
   atoms: new Map<string, unknown>(),
   requested: [] as string[],
+  openFile: vi.fn(),
 }));
 
 const primaryEnvironmentId = EnvironmentId.make("primary");
@@ -23,6 +24,8 @@ vi.mock(import("../../hooks/useActiveProjectTarget"), () => ({
     threadRef: activeThreadRef,
   }),
 }));
+// Where a file opens is the "Open files in" setting's business; the picker only has to ask.
+vi.mock(import("../../useOpenFile"), () => ({ useOpenFile: () => searches.openFile }));
 vi.mock(import("../../state/filesystem"), async (original) => ({
   ...(await original()),
   useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
@@ -42,7 +45,6 @@ vi.mock(import("../../state/projects"), async (original) => {
 });
 
 import { render } from "../../../test/render";
-import { useRightPanelStore } from "../../rightPanelStore";
 import { ProjectFilePicker } from "./ProjectFilePicker";
 
 function searchAtom(query: string) {
@@ -81,9 +83,8 @@ describe("useProjectFilePickerQuery", () => {
       </RegistryContext.Provider>,
       { router: false },
     );
-    using openFile = vi
-      .spyOn(useRightPanelStore.getState(), "openFile")
-      .mockImplementation(() => {});
+    const { openFile } = searches;
+    openFile.mockClear();
 
     await vi.waitFor(() => expect(searches.requested).toContain(""));
     registry.set(initial, fileResults("src/alpha.ts", "src/beta.ts", "src/gamma.ts"));
@@ -109,7 +110,7 @@ describe("useProjectFilePickerQuery", () => {
       .toHaveAttribute("data-active", "true");
 
     await userEvent.keyboard("{Enter}");
-    expect(openFile).toHaveBeenCalledWith(activeThreadRef, "src/delta.ts");
+    expect(openFile).toHaveBeenCalledWith({ workspacePath: "src/delta.ts" });
     expect(setOpen).toHaveBeenCalledWith(false);
   });
 });
