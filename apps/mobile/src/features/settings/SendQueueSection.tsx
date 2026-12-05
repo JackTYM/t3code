@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 import { useAtomValue } from "@effect/atom-react";
 import { useMemo } from "react";
 import { View } from "react-native";

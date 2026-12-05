@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 import type {
   ExecutionEnvironmentCapabilities,
   UiBundleIncompatibleReason,

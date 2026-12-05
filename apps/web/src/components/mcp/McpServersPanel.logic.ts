@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 import type { McpServerState, McpServerStatus } from "@t3tools/contracts";
 import type { SessionMcpServerList } from "@t3tools/client-runtime/state/mcp-servers";
 

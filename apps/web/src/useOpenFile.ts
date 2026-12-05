@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 /**
  * Opens a workspace file where the "Open files in" setting says, for every surface where the
  * user did not name a destination, so preference, capability gating, and modifier escape live

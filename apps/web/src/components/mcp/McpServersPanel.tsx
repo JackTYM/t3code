@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, McpServerStatus, ThreadId } from "@t3tools/contracts";
 import type { AsyncResult } from "effect/reactivity";

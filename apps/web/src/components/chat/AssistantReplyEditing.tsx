@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 import { resolveAssistantReplyEditing } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   ORCHESTRATION_V2_REPLY_EDIT_MAX_TEXT_LENGTH,

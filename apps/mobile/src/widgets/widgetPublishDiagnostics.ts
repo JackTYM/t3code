@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 import type { SubscriptionUsageSnapshot } from "./subscriptionUsageSnapshot";
 
 /** "unavailable" means this build has no ExpoWidgets module, so nothing could be written. */
