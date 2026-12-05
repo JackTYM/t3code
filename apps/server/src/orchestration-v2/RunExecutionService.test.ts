@@ -3297,6 +3297,20 @@ it.effect("refreshes pull requests after a provider stream exits with an error",
   }),
 );
 
+it.effect("captures a checkpoint when the root run fails", () =>
+  Effect.gen(function* () {
+    const { committedEffects } = yield* captureRootRunTermination({
+      key: "failed-run-checkpoint",
+      shouldFinalizeRun: () => Effect.succeed(true),
+      events: (ids) => Stream.make(rootTerminalEvent(ids, "failed")),
+    });
+    assert.deepEqual(
+      committedEffects.map((effect) => effect.request.type),
+      ["checkpoint.capture"],
+    );
+  }),
+);
+
 it.effect("records a provider's input rejection at turn start in the terminal error", () =>
   Effect.gen(function* () {
     const rejection = "goal objective must be at most 4000 characters";
