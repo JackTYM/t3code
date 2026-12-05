@@ -55,19 +55,26 @@ function fileChipMetadata(target: FileChipTarget) {
   const name = fileBasename(path);
   const dot = name.lastIndexOf(".");
   const mimeType = dot < 0 ? null : hostPreviewMimeTypeFromExtension(name.slice(dot));
-  return mimeType ? { path, name, mimeType } : null;
+  return { path, name, mimeType };
 }
 
-/** Use literal resolved paths so encoded filename characters are not decoded twice. */
+/**
+ * Use literal resolved paths so encoded filename characters are not decoded twice. A type the
+ * host cannot preview (source, text, archives) is still served when asked for as a download.
+ */
 export function fileChipShareSource(target: FileChipTarget, threadId: ThreadId) {
   const metadata = fileChipMetadata(target);
-  return metadata
-    ? {
-        name: metadata.name,
-        mimeType: metadata.mimeType,
-        resource: { _tag: "media-file" as const, threadId, path: metadata.path },
-      }
-    : null;
+  if (!metadata) return null;
+  return {
+    name: metadata.name,
+    mimeType: metadata.mimeType ?? "application/octet-stream",
+    resource: {
+      _tag: "media-file" as const,
+      threadId,
+      path: metadata.path,
+      ...(metadata.mimeType === null ? { disposition: "attachment" as const } : {}),
+    },
+  };
 }
 
 export function fileChipMenu(

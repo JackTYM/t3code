@@ -25,6 +25,7 @@ import * as Schema from "effect/Schema";
 import { videoMimeType } from "@t3tools/shared/video";
 import {
   filePreviewKind,
+  hostPreviewMimeTypeFromExtension,
   isWorkspaceBrowserPreviewPath,
   isWorkspaceImagePreviewPath,
   mediaMimeTypeFromExtension,
@@ -49,6 +50,7 @@ import { type MediaActionsSource } from "../../lib/mediaActionsSource";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useFreshAssetUrl } from "../../state/assets";
+import { useAssetFileShare } from "./useAssetFileShare";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { projectEnvironment } from "../../state/projects";
@@ -778,15 +780,17 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   // which covers GBK/GB18030; mobile never saves, so the decoded text cannot rewrite the file.
   const needsDecodedText =
     isProjectReadFileError(fileQuery.failure) && fileQuery.failure.failure === "binary_file";
-  const decodedTextResource = useMemo<AssetResource | null>(() => {
-    if (!needsDecodedText || targetPath === null || relativePath === null) return null;
+  // The server serves any file it is asked for as a download, whatever its type.
+  const downloadResource = useMemo<AssetResource | null>(() => {
+    if (targetPath === null || relativePath === null) return null;
     if (threadId !== null) {
       return { _tag: "media-file", threadId, path: targetPath, disposition: "attachment" };
     }
     return cwd === null
       ? null
       : { _tag: "draft-workspace-file", cwd, path: relativePath, disposition: "attachment" };
-  }, [needsDecodedText, targetPath, relativePath, threadId, cwd]);
+  }, [relativePath, targetPath, threadId, cwd]);
+  const decodedTextResource = needsDecodedText ? downloadResource : null;
   const decodedTextUrlResult = useFreshAssetUrl(environmentId, decodedTextResource, 0);
   const decodedTextUrl =
     AsyncResult.isSuccess(decodedTextUrlResult) && !decodedTextUrlResult.waiting
@@ -833,6 +837,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         }
       : undefined;
   const mediaActions = useMediaActions(mediaSource);
+  const shareWorkspaceFile = useAssetFileShare(environmentId);
   const videoSource: MediaVideoPreviewSource | null =
     environmentId !== null &&
     relativePath !== null &&
@@ -999,6 +1004,24 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             icon: "doc.on.doc",
             inline: false,
             onPress: () => copyTextWithHaptic(fileContents),
+          } as const)
+        : null,
+      // Images and videos already have Save from the media actions.
+      mediaSource === undefined && downloadResource !== null && directoryPath === null
+        ? ({
+            id: "save-file",
+            title: gt`Save or share`,
+            icon: "square.and.arrow.up",
+            inline: false,
+            onPress: () =>
+              shareWorkspaceFile({
+                name: basename(relativePath),
+                mimeType:
+                  hostPreviewMimeTypeFromExtension(
+                    relativePath.slice(relativePath.lastIndexOf(".")),
+                  ) ?? "application/octet-stream",
+                resource: downloadResource,
+              }),
           } as const)
         : null,
       // A workspace path is literal: # and ? belong to the file name, not to a URL.
