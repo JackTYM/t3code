@@ -3,7 +3,7 @@ import type {
   OrchestrationV2FileSearchResult,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { CODE_MODE_MCP_TOOL, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import {
@@ -19,6 +19,8 @@ import {
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { replaceThreadLinks, threadLinkCandidates } from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
+
+import { formatCodeModeOutput } from "./codeModeOutput.ts";
 
 const MAX_TEXT_BLOCK_DEPTH = 4;
 
@@ -155,7 +157,8 @@ export function toolArgumentLanguage(
   if (
     key === "code" &&
     (isJavaScriptReplTool(tool?.toolName) ||
-      (tool?.toolName === "execute" && tool.nativeItemRef?.driver === "opencode"))
+      (tool?.toolName === "execute" && tool.nativeItemRef?.driver === "opencode") ||
+      (tool !== undefined && resolveT3McpToolId(tool.toolName) === CODE_MODE_MCP_TOOL))
   ) {
     return "typescript";
   }
@@ -331,7 +334,11 @@ function dynamicToolOutputText(
 ): string | null {
   const output = item.output;
   if (!isRecord(output) || !(MCP_APP_OUTPUT_KEY in output) || !("result" in output)) {
-    return formatToolValue(output, item.viewedImagePath !== undefined);
+    const text = formatToolValue(output, item.viewedImagePath !== undefined);
+    // The script's result is JSON for the model; people read the outcome and the inner calls.
+    return text !== null && resolveT3McpToolId(item.toolName) === CODE_MODE_MCP_TOOL
+      ? (formatCodeModeOutput(text) ?? text)
+      : text;
   }
   const result = output.result;
   return formatToolValue(isRecord(result) ? mcpToolResultOutput(result) : result, false, []);

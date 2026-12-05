@@ -90,6 +90,10 @@ import { attachmentRelativePath } from "../../attachmentStore.ts";
 import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.ts";
 import * as ServerConfig from "../../config.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
+import {
+  CLAUDE_CODE_MODE_DISALLOWED_TOOLS,
+  CLAUDE_CODE_MODE_INSTRUCTIONS,
+} from "./claudeCodeMode.ts";
 import { T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH } from "@t3tools/provider-core/server/orchestrationInstructions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { PreviewControlsToolkit } from "../../mcp/toolkits/previewControls/tools.ts";
@@ -861,6 +865,58 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
     assert.equal(keyFor("/repos/api"), keyFor("/repos/api"));
   });
 
+  it("turns the built-in file and shell tools off only for a Code Mode session, and reopens when that changes", () => {
+    const threadId = ThreadId.make("thread-claude-code-mode");
+    const mcpSession = mcpSessionFor(threadId);
+    const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
+      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        cwd: "/workspace",
+      }),
+    );
+    const off = ClaudeAdapterV2.claudeMcpQueryOverrides({ mcpSession, readOnlySandbox: false });
+    const on = ClaudeAdapterV2.claudeMcpQueryOverrides({
+      mcpSession,
+      readOnlySandbox: false,
+      codeMode: true,
+    });
+
+    assert.deepEqual(on.disallowedTools, CLAUDE_CODE_MODE_DISALLOWED_TOOLS);
+    assert.deepEqual(on.allowedTools, ["mcp__t3-code__*"]);
+    assert.isUndefined(off.disallowedTools);
+    assert.notEqual(
+      ClaudeAdapterV2.claudeEffectiveQueryPolicyKey(queryPolicy, on),
+      ClaudeAdapterV2.claudeEffectiveQueryPolicyKey(queryPolicy, off),
+    );
+    assert.isTrue(on.codeModeActive);
+    // Where the built-ins stay, execute_script goes: its writes and commands would run outside the
+    // sandbox, or outside the mode Claude actually runs the thread in.
+    for (const kept of [
+      ClaudeAdapterV2.claudeMcpQueryOverrides({
+        mcpSession,
+        readOnlySandbox: true,
+        codeMode: true,
+      }),
+      ClaudeAdapterV2.claudeMcpQueryOverrides({
+        mcpSession,
+        readOnlySandbox: false,
+        codeMode: true,
+        codeModeWithheld: true,
+      }),
+    ]) {
+      assert.deepEqual(kept.disallowedTools, ["mcp__t3-code__execute_script"]);
+      assert.isUndefined(kept.codeModeActive);
+    }
+    assert.isUndefined(
+      ClaudeAdapterV2.claudeMcpQueryOverrides({
+        mcpSession: undefined,
+        readOnlySandbox: false,
+        codeMode: true,
+      }).disallowedTools,
+    );
+  });
+
   it("adds the user's servers and skill switches next to t3-code, and reopens when they change", () => {
     const threadId = ThreadId.make("thread-claude-user-tools");
     const mcpSession: McpProviderSession.McpProviderSessionConfig = {
@@ -1116,6 +1172,42 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     );
     assert.isFalse(feedback(true, "off"));
     assert.isFalse(feedback(false, "auto"));
+  });
+
+  it("gives a Code Mode session the instructions and the disallowed built-ins, and leaves the prompt alone without it", () => {
+    const build = (codeModeAvailable: boolean | undefined, mcp = true) =>
+      ClaudeAdapterV2.makeClaudeQueryOptions({
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("claudeAgent"),
+          model: "claude-opus-5-5",
+        },
+        nativeThreadId: "native-thread-claude-code-mode",
+        resume: false,
+        cwd: "/workspace",
+        ...(mcp
+          ? { mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
+          : {}),
+        ...(codeModeAvailable === undefined ? {} : { codeModeAvailable }),
+        ...(codeModeAvailable === true
+          ? { disallowedTools: CLAUDE_CODE_MODE_DISALLOWED_TOOLS }
+          : {}),
+        environment: {},
+      });
+    const appendOf = (built: ReturnType<typeof build>) =>
+      (built.systemPrompt as { readonly append?: string }).append ?? "";
+
+    const on = build(true);
+    assert.include(appendOf(on), CLAUDE_CODE_MODE_INSTRUCTIONS);
+    assert.deepEqual(on.disallowedTools, [...CLAUDE_CODE_MODE_DISALLOWED_TOOLS]);
+    // Off is byte-identical to a session that never heard of it, which agentContextBudget.json measures.
+    assert.equal(appendOf(build(false)), appendOf(build(undefined)));
+    assert.notInclude(appendOf(build(false)), "Code Mode");
+    assert.isUndefined(build(false).disallowedTools);
+    assert.notInclude(appendOf(build(true, false)), CLAUDE_CODE_MODE_INSTRUCTIONS);
+  });
+
+  it("advertises Code Mode support", () => {
+    assert.isTrue(ClaudeAdapterV2.ClaudeProviderCapabilitiesV2.tools.supportsCodeMode);
   });
 
   it("gives native subagents the device block only in a session with device access", async () => {

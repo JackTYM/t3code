@@ -74,6 +74,7 @@ export interface SettingsSearchItem {
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
+  readonly codeModeOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -91,6 +92,7 @@ export interface SettingsSearchAvailability {
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
+  readonly hasCodeModeEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -603,6 +605,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/labs",
     scope: "environment",
     searchTerms: [msg("beta tab autocomplete predict next message claude codex ghost text")],
+  },
+  {
+    id: "code-mode-beta",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
+    title: "Code Mode",
+    to: "/settings/labs",
+    scope: "environment",
+    codeModeOnly: true,
+    searchTerms: ["beta code mode script tool claude read write edit bash shell approvals sandbox"],
   },
   {
     id: "simlock-hosts",
@@ -1673,6 +1684,7 @@ export function getSettingsSearchTargetScope(targetId: string) {
         scope: item.scope ?? SETTINGS_CATEGORY_SCOPES[item.to],
         ...(item.requiresThreadAutoSettlement ? { requiresThreadAutoSettlement: true } : {}),
         ...(item.agentFeedbackOnly ? { agentFeedbackOnly: true } : {}),
+        ...(item.codeModeOnly ? { codeModeOnly: true } : {}),
       }
     : null;
 }
@@ -1766,6 +1778,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
+      (!item.codeModeOnly || availability.hasCodeModeEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
   );

@@ -405,6 +405,8 @@ export const OrchestrationV2ToolCapabilities = Schema.Struct({
   supportsDynamicToolCallbacks: Schema.Boolean,
   /** The agent can mark background work it resumes from, so the thread holds as waiting. */
   supportsBackgroundWait: Schema.optional(Schema.Boolean),
+  /** Can turn off its own file and shell tools, so the thread works through `execute_script`. */
+  supportsCodeMode: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2ToolCapabilities = typeof OrchestrationV2ToolCapabilities.Type;
 

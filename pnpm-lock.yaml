@@ -928,6 +928,9 @@ importers:
       '@muse-code/sdk':
         specifier: 1.4.6
         version: 1.4.6(patch_hash=7b495b607fc5d76b444c7c4d58821e839726a30e6f3c53564f0d59f2d5b42101)(@types/node@24.12.4)
+      '@opencode/codemode':
+        specifier: 2.4.5
+        version: 2.4.5
       '@t3tools/issue-tracker-jira':
         specifier: workspace:*
         version: link:../../packages/issue-tracker-jira
@@ -5698,6 +5701,9 @@ packages:
       solid-js:
         optional: true
 
+  '@opencode/codemode@2.4.5':
+    resolution: {integrity: sha512-Ux8YsCQwWnGdXsjDc0+oasb8gP4VDwgKWxVKXDoAQuSaKbFlUp2OCdHwl4Vy/i7i+yWwW8WpQZ/5gRmt9i7oFg==}
+
   '@opencode/protocol@2.0.28':
     resolution: {integrity: sha512-yfc0SDa7FxqSDZRC0olACnhB7Gvsx8X0ji0gEmO2xunCswNiJTCPUngcIKphxN5NFeMl/A5E0iNG4q39KW5fyA==}
 
@@ -8949,6 +8955,11 @@ packages:
     resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
     peerDependencies:
       acorn: ^6.0.0 || ^7.0.0 || ^8.0.0
+
+  acorn@8.15.0:
+    resolution: {integrity: sha512-NZyJarBfL7nWwIq+FDL6Zp/yHEhePMNnnJ0y3qfieCrmNvYct8uvtiV41UvlSe6apAfk0fY1FbWx+NwfmpvtTg==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
 
   acorn@8.16.0:
     resolution: {integrity: sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw==}
@@ -13153,6 +13164,15 @@ packages:
   proxy-addr@2.0.8:
     resolution: {integrity: sha512-5nnx0yGyVUcY6t9RnWcARWtwT9F1D8O9rt08htPvnd49W1IgZtmLkhu9WfMzQj1cFxjHIO6connUNVW5k7AVyQ==}
     engines: {node: '>= 0.10'}
+
+  psychoscript@0.11.0:
+    resolution: {integrity: sha512-xebSMopUdQQPXMruONBdrDczTZNru+Y2MKJecus3/f7INmB1mUzmXl59ydkszV5BebUOzeQYzLMDH/2P5Ygt+A==}
+    engines: {bun: '>=1.4', node: '>=24'}
+    peerDependencies:
+      effect: 4.2.0
+    peerDependenciesMeta:
+      effect:
+        optional: true
 
   pump@3.0.4:
     resolution: {integrity: sha512-VS7sjc6KR7e1ukRFhQSY5LM2uBWAUPiOPa/A3mkKmiMwSmRFUITt0xuj+/lesgnCv+dPIEYlkzrcyXgquIHMcA==}
@@ -17971,6 +17991,12 @@ snapshots:
     optionalDependencies:
       effect: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
 
+  '@opencode/codemode@2.4.5':
+    dependencies:
+      acorn: 8.15.0
+      effect: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
+      psychoscript: 0.11.0(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca))
+
   '@opencode/protocol@2.0.28':
     dependencies:
       '@opencode/schema': 2.0.28
@@ -20538,6 +20564,8 @@ snapshots:
   acorn-jsx@5.3.2(acorn@8.16.0):
     dependencies:
       acorn: 8.16.0
+
+  acorn@8.15.0: {}
 
   acorn@8.16.0: {}
 
@@ -25787,6 +25815,12 @@ snapshots:
     dependencies:
       forwarded: 0.2.0
       ipaddr.js: 1.9.1
+
+  psychoscript@0.11.0(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)):
+    dependencies:
+      acorn: 8.16.0
+    optionalDependencies:
+      effect: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
 
   pump@3.0.4:
     dependencies:

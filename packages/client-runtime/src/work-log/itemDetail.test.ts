@@ -57,6 +57,26 @@ it("highlights the code argument of OpenCode's execute tool", () => {
   expect(toolArgumentLanguage({ ...codeArgument, key: "description" }, tool)).toBeNull();
 });
 
+it("highlights the code argument of Code Mode's execute_script tool", () => {
+  const codeArgument = {
+    key: "code",
+    text: "return await tools.read({ path: 'a' });",
+    inlineJson: false,
+  };
+  expect(
+    toolArgumentLanguage(codeArgument, {
+      toolName: "mcp__t3-code__execute_script",
+      nativeItemRef: null,
+    }),
+  ).toBe("typescript");
+  expect(
+    toolArgumentLanguage(codeArgument, {
+      toolName: "mcp__other__execute_script",
+      nativeItemRef: null,
+    }),
+  ).toBeNull();
+});
+
 it("highlights JSON scalars inline and keeps structured JSON in blocks", () => {
   const { args } = toolCallLines({
     args: {
@@ -384,5 +404,51 @@ describe("file search output text", () => {
         searchItem([{ fileName: "src/a.ts", line: 3, preview: "needle" }], "failed"),
       ),
     ).toBe("src/a.ts\n3: needle");
+  });
+});
+
+describe("execute_script output", () => {
+  const scriptResult = JSON.stringify(
+    {
+      ok: true,
+      value: 1,
+      calls: [
+        {
+          n: 1,
+          tool: "bash",
+          access: "shell",
+          summary: "rm -rf build",
+          decision: "declined",
+          status: "skipped",
+          ms: 0,
+        },
+      ],
+      durationMs: 20,
+    },
+    null,
+    2,
+  );
+  const dynamicTool = (toolName: string, output: unknown) =>
+    ({ ...toolItem(output), toolName }) as Extract<
+      OrchestrationV2TurnItem,
+      { type: "dynamic_tool" }
+    >;
+
+  it("lists the inner calls instead of the raw JSON", () => {
+    const text = turnItemOutputText(
+      dynamicTool("mcp__t3-code__execute_script", [{ type: "text", text: scriptResult }]),
+    );
+    expect(text).toContain("Calls (1)");
+    expect(text).toContain("rm -rf build");
+    expect(text).toContain("declined");
+  });
+
+  it("leaves other tools and unrecognized results alone", () => {
+    expect(turnItemOutputText(dynamicTool("mcp__t3-code__t3_thread_list", scriptResult))).toBe(
+      scriptResult,
+    );
+    expect(turnItemOutputText(dynamicTool("mcp__t3-code__execute_script", '{"threads": []}'))).toBe(
+      '{\n  "threads": []\n}',
+    );
   });
 });

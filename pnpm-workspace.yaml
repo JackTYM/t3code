@@ -414,3 +414,5 @@ minimumReleaseAgeExclude:
   - gt-react-native@12.0.0-samsara.15
   - gt-react@12.0.0-samsara.15
   - gt@3.0.0-samsara.16
+  - "@opencode/codemode@2.4.5"
+  - psychoscript@0.11.0

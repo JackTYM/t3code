@@ -246,6 +246,10 @@ const layerBeforeUnchangedWriteEventSink = (
   ).pipe(Layer.provide(layerTestEventSink));
 
 const CodexCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilitiesV2;
+const CodeModeCapabilities: OrchestrationV2ProviderCapabilities = {
+  ...CodexCapabilities,
+  tools: { ...CodexCapabilities.tools, supportsCodeMode: true },
+};
 const ExclusiveCapabilities: OrchestrationV2ProviderCapabilities = {
   ...CodexCapabilities,
   sessions: {
@@ -940,6 +944,8 @@ function runBrowserAccessScenario(input: {
   readonly deviceOverride?: boolean;
   readonly enableAgentDeviceAccess?: boolean;
   readonly enableDeviceSupport?: boolean;
+  readonly codeMode?: boolean;
+  readonly adapterSupportsCodeMode?: boolean;
   readonly createThread?: boolean;
   readonly projectExists?: boolean;
   readonly delegatedBy?: ThreadId;
@@ -997,11 +1003,13 @@ function runBrowserAccessScenario(input: {
           idleTimeoutMs: 1_000,
           mcpConfigs,
           projectServiceLayer: layerProjectService,
+          ...(input.adapterSupportsCodeMode === true ? { capabilities: CodeModeCapabilities } : {}),
           serverSettingsLayer: (input.settingsUnreadable === true
             ? unreadableSettings
             : (layer: ReturnType<typeof ServerSettings.layerTest>) => layer)(
             ServerSettings.layerTest({
               enableAgentBrowserAccess: input.enableAgentBrowserAccess,
+              ...(input.codeMode === undefined ? {} : { codeMode: { enabled: input.codeMode } }),
               ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
               ...(input.enableAgentDeviceAccess === undefined
                 ? {}
@@ -6944,6 +6952,109 @@ it.effect("ProviderSessionManagerV2 withholds device tools while device support 
     assert.isFalse(
       missingProject?.capabilities?.has("device"),
       "agent device access granted device tools with device support off for a missing project",
+    );
+  }),
+);
+
+it.effect(
+  "ProviderSessionManagerV2 issues code-mode only when the setting is on and the adapter supports it",
+  () =>
+    Effect.gen(function* () {
+      const scenario = (input: {
+        readonly codeMode: boolean;
+        readonly adapterSupportsCodeMode: boolean;
+        readonly settingsUnreadable?: boolean;
+      }) =>
+        runBrowserAccessScenario({
+          enableAgentBrowserAccess: true,
+          projectOverride: true,
+          ...input,
+        });
+      assert.isTrue(
+        (yield* scenario({ codeMode: true, adapterSupportsCodeMode: true }))?.capabilities?.has(
+          "code-mode",
+        ),
+      );
+      assert.isFalse(
+        (yield* scenario({ codeMode: true, adapterSupportsCodeMode: false }))?.capabilities?.has(
+          "code-mode",
+        ),
+        "an adapter that cannot turn its built-ins off was handed the tool",
+      );
+      assert.isFalse(
+        (yield* scenario({ codeMode: false, adapterSupportsCodeMode: true }))?.capabilities?.has(
+          "code-mode",
+        ),
+      );
+      assert.isFalse(
+        (yield* scenario({
+          codeMode: true,
+          adapterSupportsCodeMode: true,
+          settingsUnreadable: true,
+        }))?.capabilities?.has("code-mode"),
+        "an unreadable setting must fail closed so the built-in tools come back",
+      );
+    }),
+);
+
+it.effect("ProviderSessionManagerV2 re-issues the MCP credential when Code Mode is toggled", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const settings = yield* ServerSettings.ServerSettingsService.pipe(
+      Effect.provide(ServerSettings.layerTest()),
+    );
+    const effect = Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const registry = yield* McpSessionRegistry.McpSessionRegistry;
+      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-provider-session-manager-code-mode-toggle");
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      yield* eventSink.write({
+        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+      });
+      const open = manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+      const capabilitiesNow = Effect.gen(function* () {
+        const config = yield* mcpSessions.read(threadId);
+        const token = config?.authorizationHeader.replace(/^Bearer\s+/, "");
+        return { id: config?.providerSessionId, resolved: yield* registry.resolve(token!) };
+      });
+
+      yield* open;
+      const off = yield* capabilitiesNow;
+      assert.isFalse(off.resolved?.capabilities.has("code-mode"));
+
+      yield* settings.updateSettings({ codeMode: { enabled: true } });
+      yield* manager.detach({ providerSessionId, threadId, detail: "Setting changed." });
+      yield* open;
+      const on = yield* capabilitiesNow;
+      assert.isTrue(on.resolved?.capabilities.has("code-mode"));
+      assert.notEqual(on.id, off.id, "the live credential kept the old capability set");
+
+      yield* settings.updateSettings({ codeMode: { enabled: false } });
+      yield* manager.detach({ providerSessionId, threadId, detail: "Setting changed." });
+      yield* open;
+      const back = yield* capabilitiesNow;
+      assert.isFalse(back.resolved?.capabilities.has("code-mode"));
+      assert.notEqual(back.id, on.id);
+
+      yield* manager.close(providerSessionId);
+    });
+
+    yield* effect.pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          idleTimeoutMs: 1_000,
+          capabilities: CodeModeCapabilities,
+          serverSettingsLayer: Layer.succeed(ServerSettings.ServerSettingsService, settings),
+        }),
+      ),
     );
   }),
 );

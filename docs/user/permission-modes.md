@@ -21,6 +21,15 @@ When an agent below **Full access** opens a PR using T3 Code's built-in pull req
 - Providers that can't show this prompt push without running hooks and inform the agent.
 - Direct shell commands (`git push`, `gh pr create`) follow the provider's normal command approval rules instead.
 
+## Code Mode scripts
+
+With [Code Mode](./providers-claude.md#code-mode-experimental), Claude runs file and shell work through scripts, and each call inside a script follows the thread's permission mode instead of Claude's own rules:
+
+- Reading and searching inside the workspace never asks, in any mode.
+- In **Supervised**, writes, edits, and commands ask. In **Auto-accept edits** and **Auto**, edits go through and commands ask. Edits to files that later run commands (such as `.claude/`, `.mcp.json`, `.husky/`, `.github/workflows/`, `package.json`, and shell startup files) ask too. In **Full access**, nothing asks.
+- **Plan** mode refuses writes and commands, and the script can carry on with what it read.
+- Approvals ask one at a time, every time. Claude's "allow for this session" choice is not offered here. Declining a call stops that call only; the script is told and the agent should not retry it.
+
 ## Provider differences
 
 Providers enforce permissions differently, and some read-only actions proceed even in **Supervised**:

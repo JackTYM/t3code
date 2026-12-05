@@ -110,6 +110,7 @@ import * as ProviderHostPathWatcher from "./provider/ProviderHostPathWatcher.ts"
 import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrideSweep.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as MailAppReader from "./mail/MailAppReader.ts";
+import * as CodeModeService from "./codemode/CodeModeService.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
 import * as PeerForwarding from "./peer/PeerForwarding.ts";
 import * as RemoteDelegation from "./peer/RemoteDelegation.ts";
@@ -1029,6 +1030,8 @@ const layerMakeRoutes = Layer.mergeAll(
     speechStreamRouteLayer,
   ),
   McpHttpServer.layer.pipe(
+    // Runs execute_script; reads the workspace through the services provided below.
+    Layer.provide(CodeModeService.layer),
     // Checks a repair crew's merge; reads through the pull request service provided below.
     Layer.provide(RepairMergeGuard.layer),
     Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),

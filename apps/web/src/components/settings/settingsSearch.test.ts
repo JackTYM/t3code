@@ -258,6 +258,24 @@ describe("searchSettings", () => {
     );
   });
 
+  it("finds Code Mode only where an environment offers it", () => {
+    const availability = {
+      hasCloudPublicConfig: false,
+      hasEnvironment: true,
+      hasProviderSettingsEnvironment: true,
+      canManageLocalBackend: false,
+      isWslSettingsRowVisible: false,
+      hasThreadAutoSettlement: false,
+    };
+    const ids = (hasCodeModeEnvironment: boolean) =>
+      searchSettings(
+        "code mode",
+        filterAvailableSettingsSearchItems({ ...availability, hasCodeModeEnvironment }),
+      ).map((item) => item.id);
+    expect(ids(false)).not.toContain("code-mode-beta");
+    expect(ids(true)).toContain("code-mode-beta");
+  });
+
   it("finds the Welcome page only where a primary computer can open it", () => {
     const availability = {
       hasCloudPublicConfig: true,

@@ -1152,6 +1152,12 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "execute-script": {
+      const count = selected.length;
+      const noun = count === 1 ? "script" : "scripts";
+      label = done ? `Ran ${count} ${noun}` : `Tried to run ${count} ${noun}`;
+      break;
+    }
     case "thread-list": {
       const count = selected.length;
       label = done

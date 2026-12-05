@@ -796,6 +796,7 @@ function summaryActionPriority(action: ToolGroupAction | T3McpToolSummaryAction)
   switch (action) {
     case "command":
     case "edit":
+    case "execute-script":
     case "delegate":
     case "task-cancel":
     case "thread-create":

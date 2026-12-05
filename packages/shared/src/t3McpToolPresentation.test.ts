@@ -55,6 +55,17 @@ describe("resolveT3McpToolDefinition", () => {
   });
 });
 
+describe("execute_script", () => {
+  it("is named as a script, not as the raw MCP id", () => {
+    expect(resolveT3McpToolPresentation("mcp__t3-code__execute_script")?.displayName).toBe(
+      "Run a script",
+    );
+    expect(resolveT3McpSummaryAction("mcp__t3-code__execute_script", { code: "1" })).toBe(
+      "execute-script",
+    );
+  });
+});
+
 describe("resolveT3McpSummaryAction", () => {
   it("summarizes an action tool by the action each call ran", () => {
     expect(resolveT3McpSummaryAction("mcp__t3-code__t3_queue", { action: "list" })).toBe(

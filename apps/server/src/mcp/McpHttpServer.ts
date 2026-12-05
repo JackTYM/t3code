@@ -78,6 +78,8 @@ import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import * as PreviewControlsHandlers from "./toolkits/previewControls/handlers.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
+import * as CodeModeHandlers from "./toolkits/codeMode/handlers.ts";
+import { CodeModeToolkit } from "./toolkits/codeMode/tools.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
@@ -2027,6 +2029,9 @@ export const layerBotTools = Layer.mergeAll(
   layerBotMailHold,
 );
 
+/** Outside layerTools: only a thread with Code Mode lists it, so other threads pay no context for it. */
+export const layerCodeModeTools = toolkitRegistration(CodeModeToolkit, CodeModeHandlers.layer);
+
 /** Outside layerTools: only a linked environment's session lists it, to run an approved watcher. */
 export const layerWatcherPeerTools = toolkitRegistration(
   WatcherPeerToolkit,
@@ -2102,6 +2107,7 @@ export const layer = layerMcpTransport(
     layerTools,
     layerToolSearch,
     layerBotTools,
+    layerCodeModeTools,
     layerRepairMergeGuard,
     layerRepairCrewLaunchGuard,
     layerWatcherPeerTools,

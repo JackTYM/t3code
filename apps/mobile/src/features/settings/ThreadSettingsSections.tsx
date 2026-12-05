@@ -62,6 +62,7 @@ export function SettingsLabsRouteScreen() {
           description={gt`On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
         />
         <AgentFeedbackSection />
+        <CodeModeSection />
       </ScrollView>
     </SettingsScreen>
   );
@@ -401,6 +402,60 @@ function MachineBetaSection({
         })}
       </SettingsSection>
       <Text className="px-2 text-sm text-foreground-muted">{description}</Text>
+    </View>
+  );
+}
+
+/** One switch per connected machine that offers it, since each machine's own setting decides. */
+function CodeModeSection() {
+  const { environments } = useEnvironments();
+  const supported = environments.filter(
+    (environment) =>
+      environment.connection.phase === "connected" &&
+      environment.serverConfig?.environment.capabilities.codeMode === true,
+  );
+  const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "codeMode beta update",
+    reportFailure: true,
+  });
+  if (supported.length === 0) return null;
+  return (
+    <View className="gap-3">
+      {/* oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized */}
+      <SettingsSection title="Beta: Code Mode">
+        {supported.map((environment) => {
+          const policy = environment.serverConfig?.managedPolicy;
+          const managed = isManagedSettingPath(policy, "codeMode");
+          return (
+            <SettingsSwitchRow
+              key={environment.environmentId}
+              icon="chevron.left.forwardslash.chevron.right"
+              label={environment.label}
+              {...(managed
+                ? {
+                    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
+                    subtitle: `Managed by ${policy?.organization}.`,
+                  }
+                : {})}
+              value={environment.serverConfig?.settings.codeMode.enabled === true}
+              disabled={managed || !writable.has(environment.environmentId)}
+              onValueChange={(value) =>
+                void updateSettings({
+                  environmentId: environment.environmentId,
+                  input: { patch: { codeMode: { enabled: value } } },
+                })
+              }
+            />
+          );
+        })}
+      </SettingsSection>
+      <Text className="px-2 text-sm text-foreground-muted">
+        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized */}
+        Claude threads get one tool, a script runner, instead of separate file and shell tools. A
+        script reads files in the project without asking, and asks before it writes, edits or runs a
+        command. Applies when an agent session next starts, such as in a new thread.
+      </Text>
     </View>
   );
 }

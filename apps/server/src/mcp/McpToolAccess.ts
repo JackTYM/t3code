@@ -468,6 +468,7 @@ const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.hiddenWithoutBackgroundWait,
   McpInvocationContext.hiddenFromNonBots,
   McpInvocationContext.hiddenFromNonMailReaders,
+  McpInvocationContext.listedWithCodeMode,
 ]);
 
 /**

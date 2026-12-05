@@ -10,6 +10,11 @@ import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTa
 import { editClaudeTranscriptAssistantText } from "./ClaudeTranscriptEdit.ts";
 import { toMcpServerStatus } from "./claudeMcpServers.ts";
 import {
+  CLAUDE_CODE_MODE_DISALLOWED_TOOLS,
+  CLAUDE_CODE_MODE_INSTRUCTIONS,
+  CLAUDE_CODE_MODE_TOOL,
+} from "./claudeCodeMode.ts";
+import {
   dynamicToolTitle,
   formatReadToolLabel,
   formatSearchToolLabel,
@@ -721,6 +726,7 @@ export const ClaudeProviderCapabilitiesV2 = {
     supportsMcpTools: true,
     supportsDynamicToolCallbacks: true,
     supportsBackgroundWait: true,
+    supportsCodeMode: true,
   },
   approvals: {
     supportsCommandApproval: true,
@@ -2665,13 +2671,12 @@ Text you write before a tool call may reach the user only as a one-line summary.
 `;
 
 // Native subagents start from their task, not this session's system prompt.
-const subagentDeviceInstructions: HookCallback = () =>
-  Promise.resolve({
-    hookSpecificOutput: {
-      hookEventName: "SubagentStart",
-      additionalContext: T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
-    },
-  });
+const subagentInstructions =
+  (additionalContext: string): HookCallback =>
+  () =>
+    Promise.resolve({
+      hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext },
+    });
 
 export function makeClaudeQueryOptions(input: {
   readonly modelSelection: ModelSelection;
@@ -2692,6 +2697,8 @@ export function makeClaudeQueryOptions(input: {
   readonly agentFeedback?: AgentFeedbackMode;
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
+  /** The thread's T3 MCP session holds the `code-mode` capability. */
+  readonly codeModeAvailable?: boolean;
   readonly tools?: ClaudeAgentSdkQueryTools;
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
@@ -2795,6 +2802,8 @@ export function makeClaudeQueryOptions(input: {
           },
         } as ClaudeSdkSettings);
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
+  const codeModeInstructions =
+    input.mcpServers?.[CLAUDE_T3_MCP_SERVER] !== undefined && input.codeModeAvailable === true;
   const agentFeedback = input.mcpServers === undefined ? "off" : (input.agentFeedback ?? "off");
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
@@ -2861,15 +2870,33 @@ export function makeClaudeQueryOptions(input: {
               CLAUDE_SEND_TO_USER_INSTRUCTIONS +
               (deviceInstructions
                 ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
-                : "")),
+                : "") +
+              (codeModeInstructions ? CLAUDE_CODE_MODE_INSTRUCTIONS : "")),
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || input.onStop !== undefined
+    ...(deviceInstructions || codeModeInstructions || input.onStop !== undefined
       ? {
           hooks: {
-            ...(deviceInstructions
-              ? { SubagentStart: [{ hooks: [subagentDeviceInstructions] }] }
+            ...(deviceInstructions || codeModeInstructions
+              ? {
+                  SubagentStart: [
+                    {
+                      hooks: [
+                        ...(deviceInstructions
+                          ? [
+                              subagentInstructions(
+                                T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
+                              ),
+                            ]
+                          : []),
+                        ...(codeModeInstructions
+                          ? [subagentInstructions(CLAUDE_CODE_MODE_INSTRUCTIONS)]
+                          : []),
+                      ],
+                    },
+                  ],
+                }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
           },
@@ -3013,8 +3040,19 @@ export function claudeMcpQueryOverrides(input: {
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly readOnlySandbox: boolean;
   readonly allowedTools?: ReadonlyArray<string>;
+  /** The T3 MCP session holds `code-mode`: the built-in file and shell tools go off. */
+  readonly codeMode?: boolean;
+  /**
+   * Claude runs this thread under less than the mode the thread shows (a managed policy turned
+   * bypass off), so the built-ins stay: their own permission checks, deny rules and hooks are the
+   * only ones that know about that policy.
+   */
+  readonly codeModeWithheld?: boolean;
 }): {
   readonly allowedTools?: ReadonlyArray<string>;
+  readonly disallowedTools?: ReadonlyArray<string>;
+  /** The built-ins are off and `execute_script` is the way to read, write and run commands. */
+  readonly codeModeActive?: true;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly sdkSettings?: ClaudeSdkSettings;
 } {
@@ -3030,6 +3068,13 @@ export function claudeMcpQueryOverrides(input: {
   // prompt, so an allow rule would only bypass the modes that ask to approve.
   return {
     allowedTools: Array.from(new Set([...(input.allowedTools ?? []), ...mcpAllowedTools])),
+    // Where the built-ins stay (a read-only sandbox, a downgraded mode), `execute_script` goes
+    // instead: its writes and commands run in the server, outside the sandbox and Claude's modes.
+    ...(input.codeMode === true
+      ? input.readOnlySandbox || input.codeModeWithheld === true
+        ? { disallowedTools: [CLAUDE_CODE_MODE_TOOL] }
+        : { disallowedTools: CLAUDE_CODE_MODE_DISALLOWED_TOOLS, codeModeActive: true as const }
+      : {}),
     mcpServers: {
       ...claudeUserMcpServers(tools.servers),
       [CLAUDE_T3_MCP_SERVER]: {
@@ -4326,6 +4371,7 @@ export function claudeEffectiveQueryPolicyKey(
   queryPolicy: ClaudeRuntimeQueryPolicy,
   mcpOverrides: {
     readonly allowedTools?: ReadonlyArray<string>;
+    readonly disallowedTools?: ReadonlyArray<string>;
     readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
     readonly sdkSettings?: ClaudeSdkSettings;
   },
@@ -4341,6 +4387,8 @@ export function claudeEffectiveQueryPolicyKey(
         : { allowedTools: mcpOverrides.allowedTools }),
     }),
     mcpServers: mcpOverrides.mcpServers,
+    // Turning Code Mode on or off must reopen the process, or the built-ins stay as they were.
+    disallowedTools: mcpOverrides.disallowedTools,
     // Skill switches load at process start, so a change reopens the query.
     sdkSettings: mcpOverrides.sdkSettings,
   });
@@ -14494,6 +14542,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             mcpSession,
             readOnlySandbox:
               sandboxPolicyKindForClaudeRuntimePolicy(turnInput.runtimePolicy) === "readOnly",
+            codeMode: mcpSession?.capabilities?.has("code-mode") === true,
+            codeModeWithheld:
+              permissionModeForClaudeRuntimePolicy(turnInput.runtimePolicy) ===
+                "bypassPermissions" && queryPolicy.permissionMode !== "bypassPermissions",
             ...(queryPolicy.allowedTools === undefined
               ? {}
               : { allowedTools: queryPolicy.allowedTools }),
@@ -14724,10 +14776,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(mcpOverrides.allowedTools === undefined
               ? {}
               : { allowedTools: mcpOverrides.allowedTools }),
+            ...(mcpOverrides.disallowedTools === undefined
+              ? {}
+              : { disallowedTools: mcpOverrides.disallowedTools }),
             ...(mcpOverrides.mcpServers === undefined
               ? {}
               : { mcpServers: mcpOverrides.mcpServers }),
             deviceToolsAvailable: mcpSession?.capabilities?.has("device") === true,
+            // Only when the built-ins are actually off.
+            codeModeAvailable: mcpOverrides.codeModeActive === true,
             permissionMode: queryPolicy.permissionMode,
             ...(queryPolicy.allowDangerouslySkipPermissions === undefined
               ? {}

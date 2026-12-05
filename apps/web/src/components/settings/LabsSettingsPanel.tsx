@@ -48,6 +48,7 @@ export function LabsSettingsPanel() {
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
         <AgentFeedbackRow />
+        <CodeModeRow />
       </SettingsSection>
     </SettingsPageContainer>
   );
@@ -447,6 +448,41 @@ function AgentFeedbackRow() {
             ))}
           </SelectPopup>
         </Select>
+      }
+    />
+  );
+}
+
+/** Shows only when every machine in scope honors it; older servers drop the setting. */
+function CodeModeRow() {
+  const searchableSetting = useSearchableSetting();
+  const { scope, connectedEnvironments } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  if (
+    scope.kind === "project" ||
+    scope.kind === "checkout" ||
+    connectedEnvironments.length === 0 ||
+    connectedEnvironments.some(
+      (environment) => environment.serverConfig?.environment.capabilities.codeMode !== true,
+    )
+  )
+    return null;
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("code-mode-beta")}
+      settingKeys={["codeMode"]}
+      // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
+      description="Claude threads use one script tool instead of separate file and shell tools. Reads run silently; writes and commands ask first. Applies when a session next starts. Off brings the usual tools back."
+      control={
+        <ScopedSwitch
+          settingKeys={["codeMode"]}
+          checked={settings.codeMode.enabled}
+          onCheckedChange={(checked) => updateSettings({ codeMode: { enabled: Boolean(checked) } })}
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
+          aria-label="Code Mode"
+        />
       }
     />
   );
