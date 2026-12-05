@@ -475,6 +475,10 @@
       "types": "./src/state/threadCheckpoints.ts",
       "default": "./src/state/threadCheckpoints.ts"
     },
+    "./state/thread-rewind": {
+      "types": "./src/state/threadRewind.ts",
+      "default": "./src/state/threadRewind.ts"
+    },
     "./state/thread-repositories": {
       "types": "./src/state/threadRepositories.ts",
       "default": "./src/state/threadRepositories.ts"

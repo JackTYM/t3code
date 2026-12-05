@@ -181,6 +181,12 @@ import {
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadStreamHaptics } from "./threadStreamHaptics";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useQuietThreadStructure } from "../../state/use-thread-detail";
+import {
+  deriveRewindTargetsByRunId,
+  type RewindTarget,
+} from "@t3tools/client-runtime/state/thread-rewind";
+import { confirmRewind, rewindToMessage } from "./rewindToMessage";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentScopeDenied } from "../../state/session";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
@@ -189,6 +195,7 @@ import type {
   PendingApproval,
   PendingUserInput,
   ThreadFeedEntry,
+  ThreadFeedMessage,
   ThreadFeedLatestRun,
 } from "../../lib/threadActivity";
 import { threadFeedEntryMatchesSource } from "../../lib/threadActivity";
@@ -420,6 +427,8 @@ const threadVisitTracker = createThreadVisitTracker({
 
 // Past the composer's 180 ms height animation.
 const COMPOSER_HEIGHT_SETTLE_MS = 220;
+const NO_REWIND_TARGETS: ReadonlyMap<RunId, RewindTarget> = new Map();
+
 const NO_RUN_STOP_ATOM = Atom.make<RunStopPresentation | null>(null).pipe(
   Atom.withLabel("mobile-thread-run-stop:empty"),
 );
@@ -617,6 +626,17 @@ function ThreadDetailBody(
   );
   const updateMetadata = useAtomCommand(threadEnvironment.updateMetadata, { reportFailure: false });
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
+  const revertThread = useAtomCommand(threadEnvironment.revertCheckpoint, {
+    reportFailure: false,
+  });
+  const rewindStructure = useQuietThreadStructure(props.selectedThreadDetailRef);
+  const rewindTargetsByRunId = useMemo(
+    () =>
+      rewindStructure === null
+        ? NO_REWIND_TARGETS
+        : deriveRewindTargetsByRunId(rewindStructure.projection),
+    [rewindStructure],
+  );
   const anyRunStop = useAtomValue(
     props.selectedThreadDetailRef === null
       ? NO_RUN_STOP_ATOM
@@ -1472,6 +1492,42 @@ function ThreadDetailBody(
     }
   };
 
+  // A turn in flight or an open question would race the rewind, and a native subagent has no
+  // composer to put the message back in.
+  const rewindBlocked =
+    !props.canOperateThread ||
+    props.activeThreadBusy ||
+    props.activePendingApproval !== null ||
+    props.activePendingUserInput !== null ||
+    props.composerDraftKey === null ||
+    isProviderSubagent ||
+    composerSlotHidden;
+  const handleRewindToMessage = (message: ThreadFeedMessage, target: RewindTarget) => {
+    const draftKey = props.composerDraftKey;
+    if (rewindBlocked || draftKey === null) return;
+    confirmRewind(message, target, (restoreFiles) => {
+      void (async () => {
+        const scope = threadScope.current.signal;
+        const rewound = await rewindToMessage({
+          environmentId: props.environmentId,
+          threadId: props.selectedThread.id,
+          draftKey,
+          message,
+          target,
+          restoreFiles,
+          revert: revertThread,
+        });
+        if (
+          rewound &&
+          !scope.aborted &&
+          selectedThreadKey === scopedThreadKey(props.environmentId, props.selectedThread.id)
+        ) {
+          composerEditorRef.current?.focus();
+        }
+      })();
+    });
+  };
+
   const collapseComposer = () => {
     composerEditorRef.current?.blur();
   };
@@ -1626,6 +1682,8 @@ function ThreadDetailBody(
                       ? null
                       : handleEditPendingMessage
                   }
+                  rewindTargetsByRunId={rewindTargetsByRunId}
+                  onRewindToMessage={rewindBlocked ? null : handleRewindToMessage}
                   contentPresentation={props.contentPresentation}
                   threadTitle={props.selectedThread.title}
                   latestRun={props.activityRun}

@@ -68,6 +68,7 @@ import {
   resolveUserMessageFileCards,
   resolveUserMessagePresentation,
 } from "@t3tools/client-runtime/user-message";
+import type { RewindTarget } from "@t3tools/client-runtime/state/thread-rewind";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
@@ -263,6 +264,7 @@ import {
   isSecretRequestActivityGroup,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
+  type ThreadFeedMessage,
   messageFoldRunId,
   threadFeedEntryMatchesSource,
 } from "../../lib/threadActivity";
@@ -406,6 +408,9 @@ export interface ThreadFeedProps {
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
   readonly dispatchingMessageId: MessageId | null;
   readonly onEditPendingMessage: ((message: QueuedThreadMessage) => void) | null;
+  /** Sent messages the thread can go back to, by the run each started; null hides the button. */
+  readonly rewindTargetsByRunId?: ReadonlyMap<RunId, RewindTarget>;
+  readonly onRewindToMessage?: ((message: ThreadFeedMessage, target: RewindTarget) => void) | null;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   /** Null while the thread's creation is queued: reading detail then caches a not-found as deleted. */
@@ -1677,6 +1682,8 @@ function useMarkdownStyles(): MarkdownStyleSets {
   };
 }
 
+const EDIT_FROM_HERE_LABEL = "Edit from here";
+
 function PendingMessageStatus(props: { readonly messageId: MessageId }) {
   const gt = useGT();
   const reason = useQueuedMessageWaitReason(props.messageId);
@@ -2035,6 +2042,8 @@ function renderFeedEntry(
     | "skills"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
+    | "rewindTargetsByRunId"
+    | "onRewindToMessage"
     | "threadId"
     | "workspaceRoot"
     | "worktreeSetup"
@@ -2432,6 +2441,13 @@ function renderFeedEntry(
           : null);
       const foldExpanded = foldRowId !== null && (props.expandedWorkRows[foldRowId] ?? false);
       const bubbleBodyVisible = foldRowId === null || foldExpanded;
+      const rewindTarget =
+        presentation.attribution === null &&
+        !entry.pendingMessage &&
+        message.runId !== null &&
+        (message.inputIntent === "turn_start" || message.inputIntent === "queued_turn")
+          ? props.rewindTargetsByRunId?.get(message.runId)
+          : undefined;
       const intentBadge = props.userMessageGrouping.continuesSteer
         ? null
         : resolveUserMessageIntentBadge(
@@ -2726,6 +2742,17 @@ function renderFeedEntry(
                   }}
                 >
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
+                </Pressable>
+              ) : null}
+              {rewindTarget !== undefined && props.onRewindToMessage != null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={EDIT_FROM_HERE_LABEL}
+                  hitSlop={8}
+                  className="size-7 items-center justify-center"
+                  onPress={() => props.onRewindToMessage?.(message, rewindTarget)}
+                >
+                  <SymbolView name="arrow.uturn.backward" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
               {presentation.text.trim().length > 0 ? (
@@ -4408,6 +4435,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             setupDetailsOpen,
             onOpenSetupDetails: openSetupDetails,
             onEditPendingMessage: props.onEditPendingMessage,
+            rewindTargetsByRunId: props.rewindTargetsByRunId,
+            onRewindToMessage: props.onRewindToMessage,
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,
