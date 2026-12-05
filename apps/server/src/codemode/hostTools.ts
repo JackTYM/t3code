@@ -420,13 +420,13 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
           counts,
           ...fallback,
           truncated: stoppedEarly || capped,
-          ...(stoppedEarly
-            ? stopNote(0)
-            : capped
-              ? {
-                  note: `A file's count stops at ${CONTENT_SEARCH_MAX_MATCHES_PER_FILE} matches, so a count of ${CONTENT_SEARCH_MAX_MATCHES_PER_FILE} means at least that many.`,
-                }
-              : {}),
+          // The index now reports a file at its cap as a truncated search, so the cap's own note
+          // comes first: it says what the count means.
+          ...(capped
+            ? {
+                note: `A file's count stops at ${CONTENT_SEARCH_MAX_MATCHES_PER_FILE} matches, so a count of ${CONTENT_SEARCH_MAX_MATCHES_PER_FILE} means at least that many.`,
+              }
+            : stopNote(0)),
         };
       }
 

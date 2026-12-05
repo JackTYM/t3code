@@ -18,6 +18,10 @@ import * as Schema from "effect/Schema";
 
 import { createTranscriptJsonReader } from "../project/AgentSessionJson.ts";
 
+export function hashCacheDiscriminator(value: string): string {
+  return NodeCrypto.createHash("sha256").update(value).digest("hex");
+}
+
 export interface TranscriptFile {
   readonly path: string;
   readonly size: number;
@@ -335,9 +339,35 @@ async function* readChunks(
 }
 
 // Match ASCII markers as raw bytes: UTF-8 cannot false-match them mid-sequence, and no line string is allocated.
-export function transcriptLineGate(markers: readonly [string, ...string[]]) {
+function transcriptLineGate(markers: readonly [string, ...string[]]) {
   const needles = markers.map((marker) => Buffer.from(marker));
   return (line: Buffer) => needles.some((needle) => line.includes(needle));
+}
+
+interface CompiledFormatHelpers<State = unknown> {
+  readonly decodeState: ((input: unknown) => Option.Option<State>) | undefined;
+  readonly encodeState: ((input: State) => unknown) | undefined;
+  readonly mightCarryUsage: (line: Buffer) => boolean;
+  readonly selectPath: (path: ReadonlyArray<string | number | null>) => boolean;
+}
+
+const formatHelpersCache = new WeakMap<object, CompiledFormatHelpers<never>>();
+
+function formatHelpersFor<State>(
+  format: TranscriptUsageFormat<State>,
+): CompiledFormatHelpers<State> {
+  const cached = formatHelpersCache.get(format) as CompiledFormatHelpers<State> | undefined;
+  if (cached !== undefined) return cached;
+  const codec = format.state;
+  const encodeState = codec === undefined ? undefined : Schema.encodeSync(codec.schema);
+  const created: CompiledFormatHelpers<State> = {
+    decodeState: codec === undefined ? undefined : Schema.decodeUnknownOption(codec.schema),
+    encodeState: encodeState === undefined ? undefined : (value) => encodeState(value),
+    mightCarryUsage: transcriptLineGate(format.usageMarkers),
+    selectPath: selectUsageFields(format.selectFields),
+  };
+  formatHelpersCache.set(format, created as unknown as CompiledFormatHelpers<never>);
+  return created;
 }
 
 /** Returns null on read failure; caching it as empty would hide usage until size/mtime changes. */
@@ -358,8 +388,7 @@ export async function readTranscriptRecords<State>(
 
   try {
     const codec = format.state;
-    const decodeState = codec === undefined ? undefined : Schema.decodeUnknownOption(codec.schema);
-    const encodeState = codec === undefined ? undefined : Schema.encodeSync(codec.schema);
+    const { decodeState, encodeState, mightCarryUsage, selectPath } = formatHelpersFor(format);
     let state = codec === undefined ? (undefined as State) : codec.initial();
     const stats = await handle.stat({ bigint: true });
     const fileId = `${stats.dev}:${stats.ino}`;
@@ -368,7 +397,7 @@ export async function readTranscriptRecords<State>(
     const savedState =
       resumeFrom === undefined || decodeState === undefined || resumeFrom.state === null
         ? Option.none()
-        : decodeState(resumeFrom.state);
+        : (decodeState(resumeFrom.state) as Option.Option<State>);
     if (
       !compressed &&
       resumeFrom !== undefined &&
@@ -390,7 +419,6 @@ export async function readTranscriptRecords<State>(
       return content.toString("utf8");
     };
 
-    const mightCarryUsage = transcriptLineGate(format.usageMarkers);
     const parseLine = (lineBuffer: Buffer, lineState: State, out: UsageRecord[]): void => {
       if (!mightCarryUsage(lineBuffer)) return;
       for (const record of format.parseLine(toLineString(lineBuffer), lineState)) out.push(record);
@@ -403,7 +431,6 @@ export async function readTranscriptRecords<State>(
     let pendingBytes = 0;
     let streaming: ReturnType<typeof createTranscriptJsonReader> | undefined;
     let decoder: NodeStringDecoder.StringDecoder | undefined;
-    const selectPath = selectUsageFields(format.selectFields);
 
     const append = (segment: Buffer) => {
       if (!streaming && pendingBytes + segment.length <= streamingThresholdBytes) {
@@ -463,7 +490,7 @@ export async function readTranscriptRecords<State>(
     const encodedState = encodeState === undefined ? null : encodeState(state);
     const tailRecords: UsageRecord[] = [];
     const tailState =
-      decodeState === undefined ? state : Option.getOrThrow(decodeState(encodedState));
+      decodeState === undefined ? state : (Option.getOrThrow(decodeState(encodedState)) as State);
     finish(tailState, tailRecords);
 
     const guardLength = compressed ? 0 : Math.min(GUARD_LENGTH, resumeOffset);
