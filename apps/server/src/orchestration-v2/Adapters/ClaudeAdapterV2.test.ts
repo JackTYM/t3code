@@ -1214,25 +1214,6 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     assert.isUndefined(build(undefined).hooks?.PreToolUse);
   });
 
-  it("passes on only the MCP server's own error sentence from a failed mcp_call", () => {
-    const detail = ClaudeAdapterV2.claudeMcpServerErrorDetail;
-    assert.equal(
-      detail(new Error("MCP error -32602: Invalid arguments for tool get_issue")),
-      "The MCP server answered: Invalid arguments for tool get_issue",
-    );
-    assert.equal(
-      detail(
-        new ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError({
-          method: "mcp_call",
-          cause: new Error("Request failed. MCP error -32000: Not found\nAuthorization: secret"),
-        }),
-      ),
-      "The MCP server answered: Not found",
-    );
-    assert.equal(detail(new Error("Authorization: secret")), "Claude MCP tool call failed.");
-    assert.equal(detail(undefined), "Claude MCP tool call failed.");
-  });
-
   it("advertises Code Mode support", () => {
     assert.isTrue(ClaudeAdapterV2.ClaudeProviderCapabilitiesV2.tools.supportsCodeMode);
   });
@@ -7806,7 +7787,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     overrides?: Partial<
       Pick<
         ClaudeAdapterV2.ClaudeAgentSdkQuerySession,
-        "mcpServerStatus" | "readMcpResource" | "listPermissionRules"
+        "mcpServerStatus" | "readMcpResource" | "listPermissionRules" | "callMcpTool"
       >
     >,
     toolName = "mcp__probe_server__show_weather",
@@ -8214,6 +8195,104 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ),
       ),
     ),
+  );
+
+  const MCP_APP_LAYER = Layer.mergeAll(
+    IdAllocator.layer,
+    McpProviderSessions.layer,
+    NodeServices.layer,
+    NodeCrypto.layer,
+  );
+
+  const SOFT_ERROR_CAPABILITY = "mcp_call_soft_error_result_v1";
+
+  it.effect.each([
+    { case: "only the MCP App capabilities", capabilities: MCP_APP_CAPABILITIES, soft: false },
+    {
+      case: "the soft error capability",
+      capabilities: [...MCP_APP_CAPABILITIES, SOFT_ERROR_CAPABILITY],
+      soft: true,
+    },
+  ])("asks for soft error results only on a CLI with $case", ({ capabilities, soft }) =>
+    Effect.gen(function* () {
+      const { harness, mcpRequests } = yield* runClaudeMcpAppToolTurn(capabilities);
+      yield* harness.runtime.mcpApps!.callTool({
+        providerThread: harness.providerThread,
+        server: PROBE_SERVER_STATUS.name,
+        tool: "refresh_weather",
+        arguments: {},
+      });
+      const request: unknown = mcpRequests.find(
+        (candidate) =>
+          typeof candidate === "object" && candidate !== null && "arguments" in candidate,
+      );
+      assert.deepEqual(
+        request,
+        soft
+          ? {
+              tool: "mcp__probe_server__refresh_weather",
+              arguments: {},
+              softErrorResult: true,
+            }
+          : { tool: "mcp__probe_server__refresh_weather", arguments: {} },
+      );
+    }).pipe(Effect.scoped, Effect.provide(MCP_APP_LAYER)),
+  );
+
+  it.effect("returns a soft error result from mcp_call unchanged", () =>
+    Effect.gen(function* () {
+      const soft = {
+        content: [{ type: "text", text: "No booted simulator" }],
+        isError: true,
+        structuredContent: { code: "E_SIM" },
+        _meta: { x: 1 },
+      };
+      const { harness } = yield* runClaudeMcpAppToolTurn(
+        [...MCP_APP_CAPABILITIES, SOFT_ERROR_CAPABILITY],
+        { callMcpTool: () => Effect.succeed(soft) },
+      );
+      const result = yield* harness.runtime.mcpApps!.callTool({
+        providerThread: harness.providerThread,
+        server: PROBE_SERVER_STATUS.name,
+        tool: "refresh_weather",
+        arguments: {},
+      });
+      assert.deepEqual(result, soft);
+    }).pipe(Effect.scoped, Effect.provide(MCP_APP_LAYER)),
+  );
+
+  it.effect.each([
+    {
+      case: "a CLI sentence of unknown origin",
+      message: "Error: No booted simulator found",
+      detail: "The MCP call failed: Error: No booted simulator found",
+    },
+    {
+      case: "a JSON-RPC error",
+      message: "MCP error -32602: Invalid arguments for tool get_issue",
+      detail: "The MCP server answered: Invalid arguments for tool get_issue",
+    },
+  ])("reports $case from a failed mcp_call with the server's own text", ({ message, detail }) =>
+    Effect.gen(function* () {
+      const { harness } = yield* runClaudeMcpAppToolTurn(MCP_APP_CAPABILITIES, {
+        callMcpTool: () =>
+          Effect.fail(
+            new ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError({
+              method: "callMcpTool",
+              cause: new Error(message),
+            }),
+          ),
+      });
+      const failure = yield* Effect.flip(
+        harness.runtime.mcpApps!.callTool({
+          providerThread: harness.providerThread,
+          server: PROBE_SERVER_STATUS.name,
+          tool: "refresh_weather",
+          arguments: {},
+        }),
+      );
+      assert.deepInclude(failure, { detail });
+    }).pipe(Effect.scoped, Effect.provide(MCP_APP_LAYER)),
   );
 
   it.effect("refuses app requests Claude Code could route to an overlapping server", () =>

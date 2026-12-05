@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
+import type { Approval } from "../mcp/McpClientInput.ts";
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -33,7 +34,8 @@ import {
   type McpScriptSurface,
 } from "./mcp/McpToolBridge.ts";
 import type { HostToolOptions, HostTools } from "./hostTools.ts";
-import type { CodeModeApprover } from "./CodeModeService.ts";
+import { runTokenOfRequestState } from "./approvalState.ts";
+import type { Asker } from "./ParkedRuns.ts";
 
 const threadId = ThreadId.make("thread:code-mode");
 
@@ -43,7 +45,7 @@ interface Modes {
 }
 const fullAccess: Modes = { runtimeMode: "full-access", interactionMode: "default" };
 
-const acceptAll: CodeModeApprover = { ask: () => Effect.succeed("accepted") };
+const acceptAll: Asker<Approval> = { ask: () => Effect.succeed("accepted") };
 
 /** What each stand-in host tool was asked to do. */
 const makeFakeTools = (ran: Array<string>, overrides: Partial<HostTools> = {}): HostTools => {
@@ -155,10 +157,11 @@ const harness = Effect.fnUntraced(function* (
     modes,
     roots,
     root: services.root,
-    run: (code: string, approver: CodeModeApprover = acceptAll) =>
+    run: (code: string, approver: Asker<Approval> = acceptAll) =>
       service.run({ threadId, code, approver }).pipe(Effect.map((output) => output.result)),
-    runWithMedia: (code: string, approver: CodeModeApprover = acceptAll) =>
+    runWithMedia: (code: string, approver: Asker<Approval> = acceptAll) =>
       service.run({ threadId, code, approver }),
+    service,
   };
 });
 
@@ -290,7 +293,7 @@ describe("CodeModeService", () => {
             "ls > out.txt",
           ];
           const asked: Array<string> = [];
-          const ask: CodeModeApprover["ask"] = ({ message }) =>
+          const ask: Asker<Approval>["ask"] = ({ message }) =>
             Effect.sync(() => {
               asked.push(message);
               return "declined" as const;
@@ -618,4 +621,532 @@ describe("CodeModeService", () => {
       }),
     ).pipe(Effect.provide(layer)),
   );
+
+  describe("approvals that outlive the call that asked", () => {
+    const asking: Modes = { runtimeMode: "approval-required", interactionMode: "default" };
+
+    /**
+     * A client that cannot be asked over a live session, as McpClientInput treats it: a question
+     * is answered when this call brings a reply for that very state, and is otherwise left as the
+     * call's own answer.
+     */
+    const sessionless = (reply?: {
+      readonly state: string;
+      readonly action: "accept" | "decline";
+    }) => {
+      const asked: Array<{ readonly state: string; readonly message: string }> = [];
+      const approver: Asker<Approval> = {
+        ask: (question) =>
+          Effect.sync((): Approval => {
+            if (reply?.state === question.state) {
+              return reply.action === "accept" ? "accepted" : "declined";
+            }
+            asked.push(question);
+            return "asked";
+          }),
+      };
+      return { asked, approver };
+    };
+    const tokenOf = (state: string | undefined) => ({ token: runTokenOfRequestState(state) ?? "" });
+
+    const touchThenLs = `
+      await tools.bash({ command: "ls" })
+      let outcome = "ran"
+      try { await tools.bash({ command: "touch x" }) } catch (error) { outcome = error.message }
+      await tools.bash({ command: "git log -3 2>&1 | head" })
+      return outcome
+    `;
+
+    it.effect(
+      "ends the call with the question, and the answer lets the same script go on without repeating a call",
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { service, ran } = yield* harness({ modes: asking });
+            const first = sessionless();
+            const round1 = yield* service.run({
+              threadId,
+              code: touchThenLs,
+              approver: first.approver,
+            });
+            expect(round1.asked).toBe(true);
+            expect(first.asked).toEqual([
+              {
+                state: expect.stringMatching(/^code-mode:/),
+                message: "Script step 2: run command touch x",
+              },
+            ]);
+            expect(ran).toEqual(["bash ls"]);
+
+            const second = sessionless({ state: first.asked[0]!.state, action: "accept" });
+            const round2 = yield* service.run({
+              threadId,
+              code: touchThenLs,
+              approver: second.approver,
+              continuation: tokenOf(first.asked[0]!.state),
+            });
+            expect(round2.asked).toBeUndefined();
+            expect(second.asked).toEqual([]);
+            expect(round2.result).toMatchObject({ ok: true, value: "ran" });
+            // Every call ran exactly once: the answer did not re-run the script.
+            expect(ran).toEqual(["bash ls", "bash touch x", "bash git log -3 2>&1 | head"]);
+            expect(round2.result.calls.map((call) => [call.decision, call.status])).toEqual([
+              ["allowed", "ok"],
+              ["approved", "ok"],
+              ["allowed", "ok"],
+            ]);
+          }),
+        ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect(
+      "a decline reaches the script as the thrown do-not-retry error, and nothing runs",
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { service, ran } = yield* harness({ modes: asking });
+            const first = sessionless();
+            yield* service.run({ threadId, code: touchThenLs, approver: first.approver });
+            const state = first.asked[0]!.state;
+            const done = yield* service.run({
+              threadId,
+              code: touchThenLs,
+              approver: sessionless({ state, action: "decline" }).approver,
+              continuation: tokenOf(state),
+            });
+            expect(done.result.value).toContain("The user declined this tools.bash call");
+            expect(done.result.value).toContain("Do not retry it");
+            expect(ran).toEqual(["bash ls", "bash git log -3 2>&1 | head"]);
+            expect(done.result.calls.map((call) => [call.decision, call.status])).toEqual([
+              ["allowed", "ok"],
+              ["declined", "skipped"],
+              ["allowed", "ok"],
+            ]);
+          }),
+        ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("a script's second asking call is asked after the first was answered", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { service, ran } = yield* harness({ modes: asking });
+          const code = `
+            await tools.bash({ command: "touch one" })
+            await tools.bash({ command: "touch two" })
+            return "both"
+          `;
+          const first = sessionless();
+          yield* service.run({ threadId, code, approver: first.approver });
+          const second = sessionless({ state: first.asked[0]!.state, action: "accept" });
+          const mid = yield* service.run({
+            threadId,
+            code,
+            approver: second.approver,
+            continuation: tokenOf(first.asked[0]!.state),
+          });
+          expect(mid.asked).toBe(true);
+          expect(second.asked.map((question) => question.message)).toEqual([
+            "Script step 2: run command touch two",
+          ]);
+          expect(ran).toEqual(["bash touch one"]);
+          const third = sessionless({ state: second.asked[0]!.state, action: "accept" });
+          const done = yield* service.run({
+            threadId,
+            code,
+            approver: third.approver,
+            continuation: tokenOf(second.asked[0]!.state),
+          });
+          expect(done.result).toMatchObject({ ok: true, value: "both" });
+          expect(ran).toEqual(["bash touch one", "bash touch two"]);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect(
+      "calls made together are asked one at a time and each answer reaches its own call",
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { service, ran } = yield* harness({ modes: asking });
+            const code = `
+            return await Promise.all(["touch a", "touch b", "touch c"].map(async (command) => {
+              try { await tools.bash({ command }); return "ran" } catch (error) { return "declined" }
+            }))
+          `;
+            let call = sessionless();
+            let output = yield* service.run({ threadId, code, approver: call.approver });
+            const questions: Array<string> = [];
+            let token = "";
+            while (output.asked === true) {
+              expect(call.asked).toHaveLength(1);
+              const pending = call.asked[0]!;
+              questions.push(pending.message);
+              token = runTokenOfRequestState(pending.state) ?? "";
+              call = sessionless({
+                state: pending.state,
+                action: pending.message.endsWith("touch b") ? "decline" : "accept",
+              });
+              output = yield* service.run({
+                threadId,
+                code,
+                approver: call.approver,
+                continuation: { token },
+              });
+              // This call's own question, if the script has another one, is the only one it leaves.
+              expect(call.asked.length).toBeLessThanOrEqual(1);
+            }
+            expect(questions.slice().sort()).toEqual([
+              "Script step 1: run command touch a",
+              "Script step 2: run command touch b",
+              "Script step 3: run command touch c",
+            ]);
+            expect(output.result.value).toEqual(["ran", "declined", "ran"]);
+            expect(ran.slice().sort()).toEqual(["bash touch a", "bash touch c"]);
+          }),
+        ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("an answer given for another state is not honored and the question stays open", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { service, ran } = yield* harness({ modes: asking });
+          const code = `await tools.bash({ command: "touch x" }); return "ran"`;
+          const first = sessionless();
+          yield* service.run({ threadId, code, approver: first.approver });
+          const { state } = first.asked[0]!;
+          // The same token with an accept that was given for some other call.
+          const forged = sessionless({ state: `${state}0`, action: "accept" });
+          const again = yield* service.run({
+            threadId,
+            code,
+            approver: forged.approver,
+            continuation: tokenOf(state),
+          });
+          expect(again.asked).toBe(true);
+          expect(forged.asked).toEqual(first.asked);
+          expect(ran).toEqual([]);
+
+          const right = yield* service.run({
+            threadId,
+            code,
+            approver: sessionless({ state, action: "accept" }).approver,
+            continuation: tokenOf(state),
+          });
+          expect(right.result).toMatchObject({ ok: true, value: "ran" });
+          expect(ran).toEqual(["bash touch x"]);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("a state for the same call number but other arguments is a different question", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { service } = yield* harness({ modes: asking });
+          const first = sessionless();
+          yield* service.run({
+            threadId,
+            code: `await tools.bash({ command: "touch x" })`,
+            approver: first.approver,
+          });
+          const other = sessionless();
+          yield* service.run({
+            threadId,
+            code: `await tools.bash({ command: "rm -rf y" })`,
+            approver: other.approver,
+          });
+          // Both are call 0 of their run; what tells them apart is the tool and its arguments.
+          const strip = (state: string) => state.split(":").slice(2).join(":");
+          expect(strip(first.asked[0]!.state).split(":")[0]).toBe(
+            strip(other.asked[0]!.state).split(":")[0],
+          );
+          expect(first.asked[0]!.state.split(":").at(-1)).not.toBe(
+            other.asked[0]!.state.split(":").at(-1),
+          );
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect(
+      "a token of another script, thread, session, or of no run gets a result and runs nothing",
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { service, ran } = yield* harness({ modes: asking });
+            const code = `await tools.bash({ command: "touch x" }); return "ran"`;
+            const first = sessionless();
+            yield* service.run({
+              threadId,
+              sessionId: "session-1",
+              code,
+              approver: first.approver,
+            });
+            const { state } = first.asked[0]!;
+            const accept = sessionless({ state, action: "accept" }).approver;
+            const lost = (output: CodeModeService.CodeModeRunOutput) => {
+              expect(output.asked).toBeUndefined();
+              expect(output.result).toMatchObject({
+                ok: false,
+                error: { kind: "ExecutionFailure" },
+                calls: [],
+              });
+              expect(output.result.error?.message).toContain("cannot continue");
+            };
+            const base = { threadId, sessionId: "session-1", code, approver: accept };
+            const continuation = tokenOf(state);
+            lost(yield* service.run({ ...base, code: `${code} // other`, continuation }));
+            lost(
+              yield* service.run({
+                ...base,
+                threadId: ThreadId.make("thread:other"),
+                continuation,
+              }),
+            );
+            lost(yield* service.run({ ...base, sessionId: "session-2", continuation }));
+            lost(
+              yield* service.run({
+                ...base,
+                continuation: { token: "3f2b8a7e-1c4d-4e5f-8a9b-0c1d2e3f4a5b" },
+              }),
+            );
+            expect(ran).toEqual([]);
+            // None of that disturbed the run that is waiting.
+            const done = yield* service.run({ ...base, continuation });
+            expect(done.result).toMatchObject({ ok: true, value: "ran" });
+          }),
+        ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("a server that restarted has no run for a token: a result, not a failure", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const code = `await tools.bash({ command: "touch x" })`;
+          const before = yield* harness({ modes: asking });
+          const first = sessionless();
+          yield* before.service.run({ threadId, code, approver: first.approver });
+          const after = yield* harness({ modes: asking });
+          const output = yield* after.service.run({
+            threadId,
+            code,
+            approver: sessionless({ state: first.asked[0]!.state, action: "accept" }).approver,
+            continuation: tokenOf(first.asked[0]!.state),
+          });
+          expect(output.result).toMatchObject({ ok: false, error: { kind: "ExecutionFailure" } });
+          expect(after.ran).toEqual([]);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("a ninth asking call is refused with a reason and puts no question to anyone", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { service, ran } = yield* harness({ modes: asking });
+          const code = `
+            const out = []
+            for (let index = 0; index < 9; index++) {
+              try { await tools.bash({ command: "touch " + index }); out.push("ran") } catch (error) { out.push(error.message) }
+            }
+            return out
+          `;
+          let call = sessionless();
+          let output = yield* service.run({ threadId, code, approver: call.approver });
+          let questions = 0;
+          while (output.asked === true) {
+            questions += call.asked.length;
+            const pending = call.asked[0]!;
+            call = sessionless({ state: pending.state, action: "accept" });
+            output = yield* service.run({
+              threadId,
+              code,
+              approver: call.approver,
+              continuation: tokenOf(pending.state),
+            });
+          }
+          expect(questions).toBe(8);
+          expect(ran).toHaveLength(8);
+          const refused = output.result.calls[8];
+          expect(refused).toMatchObject({ decision: "denied", status: "skipped" });
+          expect(refused?.message).toContain("as many times as one call can collect");
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("a script that runs out of time while waiting ends with the calls so far, once", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          // A call in flight beside the question: its interruption is how the time limit shows.
+          const interrupted = yield* Deferred.make<void>();
+          const { service, ran } = yield* harness({
+            modes: asking,
+            // The interpreter's time limit is a real timer, so this is a deadline, not a wait.
+            limits: { scriptTimeoutMs: 400 },
+            tools: (record) => ({
+              ...makeFakeTools(record),
+              read: Tool.make({
+                description: "Never answers",
+                input: Schema.Struct({ path: Schema.String }),
+                output: Schema.Struct({ text: Schema.String }),
+                execute: () =>
+                  Effect.never.pipe(
+                    Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+                  ),
+              }),
+            }),
+          });
+          const code = `await Promise.all([tools.bash({ command: "touch x" }), tools.read({ path: "slow" })])`;
+          const first = sessionless();
+          yield* service.run({ threadId, code, approver: first.approver });
+          yield* Deferred.await(interrupted);
+          const state = first.asked[0]!.state;
+          const late = yield* service.run({
+            threadId,
+            code,
+            approver: sessionless({ state, action: "accept" }).approver,
+            continuation: tokenOf(state),
+          });
+          expect(late.asked).toBeUndefined();
+          expect(late.result).toMatchObject({ ok: false, error: { kind: "TimeoutExceeded" } });
+          expect(late.result.calls.map((call) => call.tool).sort()).toEqual(["bash", "read"]);
+          expect(late.result.calls.every((call) => call.status === "interrupted")).toBe(true);
+          expect(ran).toEqual([]);
+          // The run was handed over: asking again finds nothing.
+          const again = yield* service.run({
+            threadId,
+            code,
+            approver: sessionless({ state, action: "accept" }).approver,
+            continuation: tokenOf(state),
+          });
+          expect(again.result.error?.message).toContain("cannot continue");
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("stopping the turn while the call runs interrupts the script it started", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const started = yield* Deferred.make<void>();
+          const interrupted = yield* Deferred.make<void>();
+          const { service } = yield* harness({
+            tools: (ran) => ({
+              ...makeFakeTools(ran),
+              bash: Tool.make({
+                description: "Never answers",
+                input: Schema.Struct({ command: Schema.String }),
+                output: Schema.Struct({ stdout: Schema.String }),
+                execute: () =>
+                  Deferred.succeed(started, undefined).pipe(
+                    Effect.andThen(Effect.never),
+                    Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+                  ),
+              }),
+            }),
+          });
+          const fiber = yield* service
+            .run({
+              threadId,
+              code: `await tools.bash({ command: "sleep 30" })`,
+              approver: acceptAll,
+            })
+            .pipe(Effect.forkChild);
+          yield* Deferred.await(started);
+          yield* Fiber.interrupt(fiber);
+          yield* Deferred.await(interrupted);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.live(
+      "the memory watchdog stays armed while another call of the script waits on a person",
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { service } = yield* harness({
+              modes: asking,
+              limits: {
+                heapGrowthBytes: 64 * 1024 * 1024,
+                heapPollMs: 10,
+                scriptTimeoutMs: 60_000,
+              },
+            });
+            const code = `
+            await Promise.all([
+              tools.bash({ command: "touch x" }),
+              (async () => {
+                const kept = []
+                while (true) { kept.push({ key: "xxxxxxxxxxxxxxxx", values: [1, 2, 3] }) }
+              })(),
+            ])
+          `;
+            const first = sessionless();
+            const out = yield* service.run({ threadId, code, approver: first.approver });
+            // The run may end before or after its question went out; both end in the same result.
+            const done =
+              out.asked === true
+                ? yield* service.run({
+                    threadId,
+                    code,
+                    approver: sessionless({ state: first.asked[0]!.state, action: "accept" })
+                      .approver,
+                    continuation: tokenOf(first.asked[0]!.state),
+                  })
+                : out;
+            expect(done.result).toMatchObject({
+              ok: false,
+              error: { kind: "MemoryLimitExceeded" },
+            });
+          }),
+        ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("reports its duration without the time spent waiting on a person", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { service } = yield* harness({ modes: asking });
+          const code = `await tools.bash({ command: "touch x" }); return "ran"`;
+          const first = sessionless();
+          yield* service.run({ threadId, code, approver: first.approver });
+          yield* TestClock.adjust("5 minutes");
+          const state = first.asked[0]!.state;
+          const done = yield* service.run({
+            threadId,
+            code,
+            approver: sessionless({ state, action: "accept" }).approver,
+            continuation: tokenOf(state),
+          });
+          expect(done.result.durationMs).toBeLessThan(1_000);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("Full access never asks or parks", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { service, ran } = yield* harness();
+          const done = yield* service.run({
+            threadId,
+            code: `await tools.bash({ command: "touch x" }); return "ran"`,
+            approver: { ask: () => Effect.die("Full access must not ask") },
+          });
+          expect(done.asked).toBeUndefined();
+          expect(done.result).toMatchObject({ ok: true, value: "ran" });
+          expect(ran).toEqual(["bash touch x"]);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+
+    it.effect("a client that answers inside the call never parks the script", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { service, ran } = yield* harness({ modes: asking });
+          const done = yield* service.run({
+            threadId,
+            code: `await tools.bash({ command: "touch x" }); return "ran"`,
+            approver: acceptAll,
+          });
+          expect(done.asked).toBeUndefined();
+          expect(done.result).toMatchObject({ ok: true, value: "ran" });
+          expect(ran).toEqual(["bash touch x"]);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
 });

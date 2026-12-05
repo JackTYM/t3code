@@ -971,10 +971,56 @@ it.layer(layerTest, { excludeTestServices: true })("host tools", (it) => {
         });
       }),
     );
+    it.effect("accepts `content` for `contents` on write, and hooks only see `contents`", () =>
+      Effect.gen(function* () {
+        const { root, tools } = yield* setup;
+        const seen: Array<unknown> = [];
+        const runtime = CodeMode.make({
+          tools,
+          hooks: {
+            "tool.before": (invocation) => Effect.sync(() => void seen.push(invocation.input)),
+          },
+        });
+        const result = yield* runtime.execute(`
+          const aliased = await tools.write({ path: "a.txt", content: "hi" });
+          const plain = await tools.write({ path: "b.txt", contents: "plain" });
+          const both = await tools.write({ path: "c.txt", contents: "x", content: "y" });
+          const caught = [];
+          for (const input of [{ path: "d.txt" }, { path: "e.txt", content: 1 }]) {
+            try { await tools.write(input); } catch (e) { caught.push(String(e.message ?? e)); }
+          }
+          return { aliased, plain, both, caught };
+        `);
+        expect(result).toMatchObject({ ok: true });
+        const value = (result as { value: unknown }).value as { caught: Array<string> };
+        expect(value).toMatchObject({
+          aliased: { path: "a.txt", bytes: 2, created: true },
+          plain: { path: "b.txt", bytes: 5, created: true },
+          both: { path: "c.txt", bytes: 1, created: true },
+        });
+        expect(value.caught).toHaveLength(2);
+        expect(value.caught[0]).toContain("Missing key");
+        expect(value.caught[1]).toContain("Expected string");
+        expect(yield* readFile(root, "a.txt")).toBe("hi");
+        expect(yield* readFile(root, "b.txt")).toBe("plain");
+        expect(yield* readFile(root, "c.txt")).toBe("x");
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        expect(yield* fileSystem.exists(path.join(root, "d.txt"))).toBe(false);
+        expect(yield* fileSystem.exists(path.join(root, "e.txt"))).toBe(false);
+        expect(seen[0]).toEqual({ path: "a.txt", contents: "hi" });
+      }),
+    );
   });
 });
 
 describe("HOST_TOOL_CATALOG", () => {
+  it("documents `contents` for write, not the `content` alias", () => {
+    const write = HOST_TOOL_CATALOG.find((entry) => entry.path === "write")?.signature ?? "";
+    expect(write).toContain("contents: string");
+    expect(write).not.toMatch(/\bcontent\??:/);
+  });
+
   it("shows the model one signature per tool", () => {
     expect(HOST_TOOL_CATALOG.map((entry) => entry.path)).toEqual([
       "bash",

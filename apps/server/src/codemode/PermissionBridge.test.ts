@@ -120,6 +120,24 @@ it.effect("an accepted approval runs the call and records it as approved", () =>
   }),
 );
 
+it.effect("each ask names the call by its key and a digest of the tool and arguments", () =>
+  Effect.gen(function* () {
+    const states: Array<string> = [];
+    const { runtime } = yield* setup({
+      ask: (request) => Effect.sync(() => (states.push(request.state), "accepted" as const)),
+    });
+    yield* runtime.execute(`
+      await tools.bash({ command: "touch a" })
+      await tools.bash({ command: "touch b" })
+    `);
+    const pattern = /^code-mode:([0-9a-f-]{36}):(\d+):([0-9a-f]{16})$/;
+    const [first, second] = states.map((state) => pattern.exec(state));
+    expect(first?.[1]).toBe(second?.[1]);
+    expect([first?.[2], second?.[2]]).toEqual(["0", "1"]);
+    expect(first?.[3]).not.toBe(second?.[3]);
+  }),
+);
+
 it.effect("asks about the whole command, starting a multi-line one on its own line", () =>
   Effect.gen(function* () {
     const messages: Array<string> = [];
@@ -137,7 +155,7 @@ it.effect("asks about the whole command, starting a multi-line one on its own li
 );
 
 const refusals: ReadonlyArray<{
-  readonly answer: "declined" | "unconfirmed" | "asked" | "unavailable";
+  readonly answer: "declined" | "unconfirmed" | "asked" | "unavailable" | "limit";
   readonly text: string;
   readonly decision: "denied" | "declined";
 }> = [
@@ -159,6 +177,11 @@ const refusals: ReadonlyArray<{
   {
     answer: "unavailable",
     text: "This client cannot ask the user to approve tools.bash from a script.",
+    decision: "denied",
+  },
+  {
+    answer: "limit",
+    text: "as many times as one call can collect, so tools.bash did not run",
     decision: "denied",
   },
 ];
@@ -278,7 +301,36 @@ it.effect("switching to plan after an approval denies the next call", () =>
     const ran: Array<string> = [];
     const modes = yield* Ref.make(approvalRequired);
     const bridge = yield* makePermissionBridge({
+      approver: { ask: () => Effect.succeed("accepted" as const) },
+      currentModes: Ref.get(modes),
+      readOnlySandbox: false,
+    });
+    const runtime = CodeMode.make({
+      tools: makeFakeTools(ran),
+      hooks: {
+        "tool.before": bridge.before,
+        // The person switches to plan once the first call is done.
+        "tool.after": (call, result) =>
+          bridge.after(call, result).pipe(Effect.andThen(Ref.set(modes, planModes))),
+      },
+    });
+    const result = yield* runtime.execute(`
+      await tools.bash({ command: "first" })
+      try { await tools.bash({ command: "second" }) } catch (error) { return error.message }
+    `);
+    expect(ran).toEqual(["first"]);
+    expect(result.ok && result.value).toContain("Plan mode");
+    expect((yield* bridge.calls).map((call) => call.decision)).toEqual(["approved", "denied"]);
+  }),
+);
+
+it.effect("an approval that arrives after a switch to plan mode does not run the call", () =>
+  Effect.gen(function* () {
+    const ran: Array<string> = [];
+    const modes = yield* Ref.make(approvalRequired);
+    const bridge = yield* makePermissionBridge({
       approver: {
+        // The person switches the thread to plan while the card is open, then the card is accepted.
         ask: () => Ref.set(modes, planModes).pipe(Effect.as("accepted" as const)),
       },
       currentModes: Ref.get(modes),
@@ -289,12 +341,13 @@ it.effect("switching to plan after an approval denies the next call", () =>
       hooks: { "tool.before": bridge.before, "tool.after": bridge.after },
     });
     const result = yield* runtime.execute(`
-      await tools.bash({ command: "first" })
-      try { await tools.bash({ command: "second" }) } catch (error) { return error.message }
+      try { await tools.bash({ command: "rm -r build" }) } catch (error) { return error.message }
     `);
-    expect(ran).toEqual(["first"]);
+    expect(ran).toEqual([]);
     expect(result.ok && result.value).toContain("Plan mode");
-    expect((yield* bridge.calls).map((call) => call.decision)).toEqual(["approved", "denied"]);
+    expect(yield* bridge.calls).toEqual([
+      expect.objectContaining({ decision: "denied", status: "skipped" }),
+    ]);
   }),
 );
 
@@ -614,7 +667,9 @@ it.effect("a mode switch while an MCP card waits is decided again with the permi
     // The first card is open and the second waits for it; the person then switches to plan mode.
     yield* Ref.set(modes, planModes);
     yield* Deferred.succeed(gate, undefined);
-    yield* Fiber.join(first);
+    // The open card's own answer no longer outranks plan mode either.
+    const firstRefused = yield* Effect.flip(Fiber.join(first));
+    expect(firstRefused.message).toContain("Plan mode");
     const refused = yield* Effect.flip(Fiber.join(second));
     expect(refused.message).toContain("Plan mode");
     expect(asked).toHaveLength(1);

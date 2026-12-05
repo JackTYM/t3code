@@ -13,7 +13,7 @@ import * as ThreadManagementService from "../../orchestration-v2/ThreadManagemen
 import { MCP_SCRIPT_LIMITS } from "./mcpLimits.ts";
 import { T3_MCP_SERVER_NAME } from "./mcpNames.ts";
 import type { McpToolTarget } from "./mcpPolicy.ts";
-import { normalizeMcpResult, type McpScriptResult } from "./mcpResult.ts";
+import { normalizeMcpResult, scriptErrorText, type McpScriptResult } from "./mcpResult.ts";
 import {
   buildMcpSurface,
   type McpServerSnapshot,
@@ -49,15 +49,16 @@ export class CodeModeMcpBridge extends Context.Service<
 >()("t3/codemode/mcp/McpToolBridge/CodeModeMcpBridge") {}
 
 /**
- * Only text the adapter chose itself: its own error classes carry a fixed `detail`, whereas `cause`
- * is the CLI's error and can echo request headers.
+ * Only the `detail` the adapter wrote, which already cleaned the CLI's message; `cause` is the raw
+ * CLI error and can echo request headers. The text may still come from a server, so invisible
+ * characters are shown and its length is capped.
  */
 const adapterFailureText = (error: unknown, target: McpToolTarget) => {
   if (Predicate.isTagged(error, "ProviderAdapterSessionStoppedError")) {
     return `The agent session ended, so ${target.expression} did not run.`;
   }
   if (Predicate.hasProperty(error, "detail") && typeof error.detail === "string") {
-    return error.detail;
+    return scriptErrorText(error.detail);
   }
   return `${target.expression} failed.`;
 };

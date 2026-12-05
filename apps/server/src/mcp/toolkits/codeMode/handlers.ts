@@ -1,6 +1,9 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { McpSchema } from "effect/ai";
 
+import { runTokenOfRequestState } from "../../../codemode/approvalState.ts";
 import { CodeModeService } from "../../../codemode/CodeModeService.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -23,10 +26,17 @@ const handlers = {
       // The interpreter runs its approval hooks in fibers of its own, so the request's context
       // (the MCP session an approval is asked over) is handed to the approver explicitly.
       const request = yield* Effect.context<never>();
+      // A client that was asked calls again with the run's token in the state it echoes back.
+      const requestState = Option.getOrUndefined(
+        yield* Effect.serviceOption(McpSchema.McpRequestContext),
+      )?.requestState;
+      const token = runTokenOfRequestState(requestState);
       return yield* codeMode
         .run({
           threadId: scope.thread.threadId,
+          sessionId: scope.thread.providerSessionId,
           code: input.code,
+          ...(token === undefined ? {} : { continuation: { token } }),
           approver: {
             ask: ({ state, message }) =>
               McpClientInput.askApproval({ key: state, state, message }).pipe(

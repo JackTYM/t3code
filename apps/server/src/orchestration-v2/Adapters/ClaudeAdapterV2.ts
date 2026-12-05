@@ -9,6 +9,7 @@ import { repeatsAttachmentPrompt } from "./promptSuggestion.ts";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import { editClaudeTranscriptAssistantText } from "./ClaudeTranscriptEdit.ts";
 import { toMcpServerStatus } from "./claudeMcpServers.ts";
+import { claudeMcpCallErrorDetail } from "./claudeMcpCallError.ts";
 import {
   CLAUDE_CODE_MODE_DISALLOWED_TOOLS,
   CLAUDE_CODE_MODE_INSTRUCTIONS,
@@ -880,6 +881,8 @@ export interface ClaudeAgentSdkQuerySession {
   readonly callMcpTool: (input: {
     readonly tool: string;
     readonly arguments: Record<string, unknown>;
+    /** CLI 2.1.332+: a tool's own error comes back as {isError:true, ...} instead of a failed request. */
+    readonly softErrorResult?: boolean;
   }) => Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
   readonly listPermissionRules: Effect.Effect<
     ReadonlyArray<ClaudePermissionRule>,
@@ -1165,6 +1168,8 @@ const CLAUDE_MCP_APP_CAPABILITIES = [
   "mcp_read_resource_v1",
   "mcp_call_result_not_for_model_v1",
 ] as const;
+// Without it a tool's own error text is lost behind a CLI sentence; an older CLI never sees the flag.
+const CLAUDE_MCP_SOFT_ERROR_CAPABILITY = "mcp_call_soft_error_result_v1";
 // Captured inline, unlike Codex's shared app-server: a slow read delays only this session's stream, and only this long.
 const CLAUDE_MCP_APP_CAPTURE_TIMEOUT = "20 seconds";
 
@@ -1284,22 +1289,6 @@ function claudeMcpCallToolResult(
     ...(record?.isError === true ? { isError: true } : {}),
     ...(record?._meta === undefined ? {} : { _meta: record._meta }),
   };
-}
-
-/**
- * Only the MCP server's own JSON-RPC error sentence is passed on: the rest of the CLI's error can
- * echo request headers, so it never leaves this function.
- */
-export function claudeMcpServerErrorDetail(cause: unknown): string {
-  const failure =
-    Predicate.isTagged(cause, "ClaudeAgentSdkQueryRunnerError") &&
-    Predicate.hasProperty(cause, "cause")
-      ? cause.cause
-      : cause;
-  const message =
-    failure instanceof Error ? failure.message : typeof failure === "string" ? failure : "";
-  const match = /(?:^|\s)MCP error -?\d+: ([^\n]{1,500})/u.exec(message);
-  return match === null ? "Claude MCP tool call failed." : `The MCP server answered: ${match[1]}`;
 }
 
 // Iterate Query itself: the raw generator's return() queues behind a pending CLI read and deadlocks interruption.
@@ -2333,6 +2322,7 @@ export const layerQueryRunner: Layer.Layer<
                 tool: call.tool,
                 arguments: call.arguments,
                 result_not_for_model: true,
+                ...(call.softErrorResult === true ? { soft_error_result: true } : {}),
               }),
             catch: (cause) => queryRunnerError(cause, "callMcpTool"),
           }),
@@ -16268,13 +16258,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   .callMcpTool({
                     tool,
                     arguments: call.arguments,
+                    ...(liveQuery.capabilities.has(CLAUDE_MCP_SOFT_ERROR_CAPABILITY)
+                      ? { softErrorResult: true }
+                      : {}),
                   })
                   .pipe(
                     Effect.mapError(
                       (cause) =>
                         new ProviderAdapter.ProviderAdapterProtocolError({
                           driver: CLAUDE_PROVIDER,
-                          detail: claudeMcpServerErrorDetail(cause),
+                          detail: claudeMcpCallErrorDetail(cause),
                           cause,
                         }),
                     ),

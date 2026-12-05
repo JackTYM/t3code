@@ -11,6 +11,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { approvalStateOf } from "./approvalState.ts";
 import type { CodeModeApprover } from "./CodeModeService.ts";
 import { decideMcp, summarizeMcp, type McpToolTarget } from "./mcp/mcpPolicy.ts";
 import {
@@ -232,7 +233,7 @@ export const makePermissionBridge = Effect.fn("PermissionBridge.make")(function*
         const latest = yield* decideNow(subject);
         if (latest.kind !== "ask") return latest;
         const answer = yield* input.approver.ask({
-          state: `code-mode:${call.key}`,
+          state: approvalStateOf(call),
           // A multi-line question (a command, a file's contents) starts on its own line.
           message: `Script step ${entry.n}: ${subject.verb}${latest.question.includes("\n") ? ":\n" : " "}${latest.question}`,
         });
@@ -243,8 +244,12 @@ export const makePermissionBridge = Effect.fn("PermissionBridge.make")(function*
     if (outcome.kind === "allow") return yield* start(call.key, "allowed");
     if (outcome.kind === "deny") return yield* refuse(call.key, "denied", outcome.reason);
     switch (outcome.answer) {
-      case "accepted":
+      case "accepted": {
+        // The card may have waited through a switch to plan mode or a read-only sandbox.
+        const now = yield* decideNow(subject);
+        if (now.kind === "deny") return yield* refuse(call.key, "denied", now.reason);
         return yield* start(call.key, "approved");
+      }
       case "declined":
         return yield* refuse(
           call.key,
@@ -256,6 +261,12 @@ export const makePermissionBridge = Effect.fn("PermissionBridge.make")(function*
           call.key,
           "declined",
           `The approval could not be confirmed, so ${subject.label} did not run.`,
+        );
+      case "limit":
+        return yield* refuse(
+          call.key,
+          "denied",
+          `This script has already asked for approval as many times as one call can collect, so ${subject.label} did not run. Do the remaining steps in another script, or ask the user to switch to Full access.`,
         );
       case "asked":
       case "unavailable":

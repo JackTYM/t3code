@@ -31,6 +31,10 @@ const clip = (value: string, max: number) => {
 const plain = (value: unknown, max = FIELD_MAX_CHARS) =>
   typeof value === "string" ? clip(revealed(value, false), max) : "unknown";
 
+/** Server-authored error text for the script: layout kept, invisible characters shown, cut at 1000. */
+export const scriptErrorText = (value: string) =>
+  clip(revealed(value, true), ERROR_MESSAGE_MAX_CHARS);
+
 const kilobytes = (base64: unknown) => {
   const kb = (typeof base64 === "string" ? base64.length * 0.75 : 0) / 1024;
   return kb >= 10 ? String(Math.round(kb)) : kb.toFixed(1);
@@ -93,10 +97,16 @@ export function normalizeMcpResult(
 
   const joined = texts.join("\n");
   if (result.isError === true) {
+    // A tool that only filled `structuredContent` still told the model what went wrong.
+    const said =
+      joined !== ""
+        ? joined
+        : result.structuredContent === undefined
+          ? ""
+          : (JSON.stringify(result.structuredContent) ?? "");
     return {
       ok: false,
-      message:
-        joined === "" ? "The tool reported an error." : clip(joined, ERROR_MESSAGE_MAX_CHARS),
+      message: said === "" ? "The tool reported an error." : scriptErrorText(said),
     };
   }
 

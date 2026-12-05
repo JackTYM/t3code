@@ -158,7 +158,14 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
     }
     return "declined";
   }
-  const recorded = yield* record;
+  // The same question again (a retry, or a call that came back without its answer) shows the card
+  // that is still open instead of piling a second one beside it.
+  const open =
+    requests === undefined
+      ? undefined
+      : yield* requests.sessions.findApprovalRequest(requests.thread.threadId, input.message);
+  const reusable = open?.state === input.state && open.approved === undefined ? open.id : undefined;
+  const recorded = reusable ?? (yield* record);
   yield* Ref.set(
     pending.request,
     new McpSchema.InputRequired({

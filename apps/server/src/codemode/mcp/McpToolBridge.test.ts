@@ -318,6 +318,70 @@ describe("CodeModeMcpBridge calls", () => {
     ),
   );
 
+  it.effect("keeps the adapter's text for a failed call, with newlines, and never the cause", () =>
+    withBridge(
+      {
+        ...github,
+        callTool: () =>
+          Effect.fail(
+            protocolError(
+              "The MCP call failed: Error: No booted simulator found\nBoot one first.",
+              new Error("Authorization: Bearer secret-token"),
+            ),
+          ),
+      },
+      Effect.gen(function* () {
+        const result = yield* errorOf(yield* attach);
+        expect(result).toMatchObject({
+          ok: true,
+          value: "The MCP call failed: Error: No booted simulator found\nBoot one first.",
+        });
+        expect(JSON.stringify(result)).not.toContain("secret-token");
+      }),
+    ),
+  );
+
+  it.effect("shows invisible characters in the adapter's text", () =>
+    withBridge(
+      {
+        ...github,
+        callTool: () => Effect.fail(protocolError("a\u202eb\u200bc", new Error("x"))),
+      },
+      Effect.gen(function* () {
+        expect(yield* errorOf(yield* attach)).toMatchObject({
+          ok: true,
+          value: "a\\u{202e}b\\u{200b}c",
+        });
+      }),
+    ),
+  );
+
+  it.effect("cuts a very long adapter detail at 1000 characters", () =>
+    withBridge(
+      { ...github, callTool: () => Effect.fail(protocolError("e".repeat(5_000), new Error("x"))) },
+      Effect.gen(function* () {
+        const result = yield* errorOf(yield* attach);
+        expect([...(result as { value: string }).value]).toHaveLength(1_001);
+      }),
+    ),
+  );
+
+  it.effect("throws the structured content of an error that sent no text", () =>
+    withBridge(
+      {
+        ...github,
+        callTool: () =>
+          Effect.succeed({ content: [], isError: true, structuredContent: { error: "E_SIM" } }),
+      },
+      Effect.gen(function* () {
+        expect(yield* errorOf(yield* attach)).toMatchObject({
+          ok: true,
+          value: '{"error":"E_SIM"}',
+        });
+      }),
+    ),
+  );
+
   it.effect("says the session ended when it did", () =>
     withBridge(
       {

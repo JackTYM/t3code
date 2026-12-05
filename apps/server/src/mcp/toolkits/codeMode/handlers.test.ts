@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Tool } from "@opencode/codemode";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   type CodeModeScriptResult,
   EnvironmentId,
@@ -9,19 +11,33 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as Schema from "effect/Schema";
 import { McpSchema, McpServer } from "effect/ai";
 
 import * as ServerConfig from "../../../config.ts";
+import { CodeModeMcpBridge, EMPTY_MCP_SURFACE } from "../../../codemode/mcp/McpToolBridge.ts";
+import * as ProcessRunner from "../../../processRunner.ts";
+import * as WorkspaceEntries from "../../../workspace/WorkspaceEntries.ts";
+import * as WorkspaceFileSystem from "../../../workspace/WorkspaceFileSystem.ts";
+import * as WorkspaceFolders from "../../../workspace/WorkspaceFolders.ts";
+import * as McpClientInput from "../../McpClientInput.ts";
 import {
   type CodeModeRunInput,
   CodeModeService,
   CodeModeUnavailableError,
+  make as makeCodeModeService,
 } from "../../../codemode/CodeModeService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
+import * as CodeModeHandlers from "./handlers.ts";
+import { CodeModeToolkit } from "./tools.ts";
+import type { HostTools } from "../../../codemode/hostTools.ts";
 
 const environmentId = EnvironmentId.make("environment-code-mode-test");
 const threadId = ThreadId.make("thread-code-mode-test");
@@ -261,6 +277,260 @@ describe("execute_script", () => {
         expect(resultOf(result)).toMatchObject({ ok: true, value: "unavailable" });
         expect(client.asked).toEqual([]);
       }).pipe(Effect.scoped, Effect.provide(layerFor(askWithoutRequestContext)));
+    });
+  });
+
+  describe("a script that waits for approval, over the real two-call protocol", () => {
+    const supervised = Layer.mock(ThreadManagementService.ThreadManagementService)({
+      getThreadShell: (id) =>
+        Effect.succeed(
+          McpToolAccessTestkit.liveThreadShell(id, { runtimeMode: "approval-required" }),
+        ),
+    });
+    const unused = Tool.make({
+      description: "Not used by these tests",
+      input: Schema.Struct({}),
+      execute: () => Effect.die("not used"),
+    });
+    const hostTools = (ran: Array<string>): HostTools => ({
+      read: unused,
+      glob: unused,
+      grep: unused,
+      write: unused,
+      edit: unused,
+      view: unused,
+      bash: Tool.make({
+        description: "Run a command",
+        input: Schema.Struct({ command: Schema.String }),
+        output: Schema.Struct({ stdout: Schema.String }),
+        execute: ({ command }) => Effect.sync(() => (ran.push(command), { stdout: "" })),
+      }),
+    });
+    // The real service over stand-in tools: nothing here is stubbed between the handler and the run.
+    const dependencies = (ran: Array<string>) =>
+      Layer.mergeAll(
+        supervised,
+        McpProviderSessions.layer,
+        Layer.effect(
+          CodeModeService,
+          makeCodeModeService({ makeTools: () => Effect.succeed(hostTools(ran)) }),
+        ).pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              supervised,
+              Layer.mock(ProjectService.ProjectService)({
+                getById: () => Effect.succeedSome({ workspaceRoot: process.cwd() } as never),
+              }),
+              Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+                forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
+              }),
+              Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
+              Layer.mock(WorkspaceEntries.WorkspaceEntries)({}),
+              Layer.mock(ProcessRunner.ProcessRunner)({}),
+              Layer.mock(CodeModeMcpBridge)({ attach: () => Effect.succeed(EMPTY_MCP_SURFACE) }),
+              ServerConfig.ServerConfig.layerTest(process.cwd(), {
+                prefix: "t3-mcp-code-mode-test-",
+              }),
+            ),
+          ),
+          Layer.provide(NodeServices.layer),
+        ),
+      );
+
+    const code = `
+      try { await tools.bash({ command: "touch x" }); return "ran" } catch (error) { return error.message }
+    `;
+
+    /**
+     * The handlers over those dependencies, built once so every call reaches the same service.
+     * `call` is one tools/call from a sessionless client; `reply` is what it brings back after
+     * being asked.
+     */
+    const clientOver = (ran: Array<string>) =>
+      Effect.gen(function* () {
+        const context = yield* Layer.build(dependencies(ran));
+        const toolkit = yield* CodeModeToolkit.pipe(
+          Effect.provide(McpToolAccess.HandlersLayer.layer(CodeModeHandlers.layer)),
+          Effect.provideContext(context),
+        );
+        const sessions = Context.get(context, McpProviderSessions.McpProviderSessions);
+        const call = (
+          scope: McpInvocationContext.McpInvocationScope,
+          reply?: {
+            readonly state: string;
+            readonly action: "accept" | "decline";
+            readonly requestState: string;
+          },
+          script = code,
+        ) =>
+          Effect.gen(function* () {
+            const request = Ref.makeUnsafe<McpSchema.InputRequired | undefined>(undefined);
+            const output = yield* toolkit.handle("execute_script", { code: script }).pipe(
+              Stream.unwrap,
+              Stream.runCollect,
+              Effect.map((chunk) => chunk.at(-1)),
+              Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+              Effect.provideService(McpClientInput.McpClientInput, { request, sessions }),
+              Effect.provideService(
+                McpSchema.McpRequestContext,
+                McpSchema.McpRequestContext.of({
+                  clientId: 1,
+                  protocolVersion: "2026-07-28",
+                  clientCapabilities: new McpSchema.ClientCapabilities({ elicitation: {} }),
+                  ...(reply === undefined
+                    ? {}
+                    : {
+                        inputResponses: { [reply.state]: { action: reply.action } },
+                        requestState: reply.requestState,
+                      }),
+                }),
+              ),
+              Effect.provideContext(context),
+            );
+            const outcome = output?.result;
+            if (outcome === undefined || !("result" in outcome)) {
+              return yield* Effect.die(new Error("execute_script ended without a result"));
+            }
+            return { result: outcome.result, input: Ref.getUnsafe(request) };
+          });
+        // What the person does in the app: the adapter shows the card and passes the answer on.
+        const personAnswers = (message: string, approved: boolean) =>
+          sessions.answerApprovalRequests(threadId, message, approved);
+        yield* sessions.showsApprovalRequests(ProviderInstanceId.make("codex"));
+        return { call, personAnswers };
+      });
+
+    const asked = (input: McpSchema.InputRequired | undefined) => {
+      const [state, ...more] = Object.keys(input?.inputRequests ?? {});
+      expect(more).toEqual([]);
+      const request = input?.inputRequests?.[state ?? ""];
+      const message =
+        request?.method === "elicitation/create" && "message" in request.params
+          ? String(request.params.message)
+          : "";
+      return { state: state ?? "", message, requestState: input?.requestState ?? "" };
+    };
+
+    it.effect("an accepted card lets the same script go on, and the call runs once", () => {
+      const ran: Array<string> = [];
+      return Effect.gen(function* () {
+        const { call, personAnswers } = yield* clientOver(ran);
+        const scope = invocation(["code-mode"]);
+        const first = yield* call(scope);
+        expect(first.input).toBeDefined();
+        const question = asked(first.input);
+        expect(question.message).toBe("Script step 1: run command touch x");
+        expect(question.state).toMatch(/^code-mode:[0-9a-f-]{36}:0:[0-9a-f]{16}$/);
+        expect(question.requestState).toMatch(
+          /^code-mode:[0-9a-f-]{36}:0:[0-9a-f]{16} request=[0-9a-f-]{36}$/,
+        );
+        expect(ran).toEqual([]);
+
+        yield* personAnswers(question.message, true);
+        const second = yield* call(scope, { ...question, action: "accept" });
+        expect(second.input).toBeUndefined();
+        expect(second.result).toMatchObject({
+          ok: true,
+          value: "ran",
+          calls: [{ tool: "bash", decision: "approved", status: "ok" }],
+        });
+        expect(ran).toEqual(["touch x"]);
+      }).pipe(Effect.scoped);
+    });
+
+    it.effect("a call that comes back without its answer shows the same card, not another", () => {
+      const ran: Array<string> = [];
+      return Effect.gen(function* () {
+        const { call, personAnswers } = yield* clientOver(ran);
+        const scope = invocation(["code-mode"]);
+        const question = asked((yield* call(scope)).input);
+        // An answer for some other question: nothing here answers the one that waits.
+        const retry = yield* call(scope, { ...question, state: "another-state", action: "accept" });
+        expect(asked(retry.input).requestState).toBe(question.requestState);
+        expect(ran).toEqual([]);
+
+        yield* personAnswers(question.message, true);
+        const done = yield* call(scope, { ...question, action: "accept" });
+        expect(done.result).toMatchObject({ ok: true, value: "ran" });
+        expect(ran).toEqual(["touch x"]);
+      }).pipe(Effect.scoped);
+    });
+
+    it.effect("a decline reaches the script as the thrown error, and nothing runs", () => {
+      const ran: Array<string> = [];
+      return Effect.gen(function* () {
+        const { call, personAnswers } = yield* clientOver(ran);
+        const scope = invocation(["code-mode"]);
+        const question = asked((yield* call(scope)).input);
+        yield* personAnswers(question.message, false);
+        const second = yield* call(scope, { ...question, action: "decline" });
+        expect(second.result).toMatchObject({
+          ok: true,
+          calls: [{ decision: "declined", status: "skipped" }],
+        });
+        expect(JSON.stringify(second.result)).toContain("The user declined this tools.bash call");
+        expect(ran).toEqual([]);
+      }).pipe(Effect.scoped);
+    });
+
+    it.effect("an accept the person never gave in the app does not run the call", () => {
+      const ran: Array<string> = [];
+      return Effect.gen(function* () {
+        const { call } = yield* clientOver(ran);
+        const scope = invocation(["code-mode"]);
+        const question = asked((yield* call(scope)).input);
+        // The client says the person accepted; the app has no answer from them.
+        const second = yield* call(scope, { ...question, action: "accept" });
+        expect(JSON.stringify(second.result)).toContain("could not be confirmed");
+        expect(ran).toEqual([]);
+      }).pipe(Effect.scoped);
+    });
+
+    it.effect("a requestState replayed after the run ended finds no run and runs nothing", () => {
+      const ran: Array<string> = [];
+      return Effect.gen(function* () {
+        const { call, personAnswers } = yield* clientOver(ran);
+        const scope = invocation(["code-mode"]);
+        const question = asked((yield* call(scope)).input);
+        yield* personAnswers(question.message, true);
+        yield* call(scope, { ...question, action: "accept" });
+        expect(ran).toEqual(["touch x"]);
+
+        yield* personAnswers(question.message, true);
+        const replay = yield* call(scope, { ...question, action: "accept" });
+        expect(JSON.stringify(replay.result)).toContain("cannot continue");
+        expect(ran).toEqual(["touch x"]);
+      }).pipe(Effect.scoped);
+    });
+
+    it.effect("another thread or provider session cannot answer a run that is not its own", () => {
+      const ran: Array<string> = [];
+      return Effect.gen(function* () {
+        const { call, personAnswers } = yield* clientOver(ran);
+        const owner = invocation(["code-mode"]);
+        const question = asked((yield* call(owner)).input);
+        yield* personAnswers(question.message, true);
+        const reply = { ...question, action: "accept" as const };
+        const otherSession = invocation(["code-mode"], {
+          thread: { ...owner.thread!, providerSessionId: "another-provider-session" },
+        });
+        const otherThread = invocation(["code-mode"], {
+          thread: { ...owner.thread!, threadId: ThreadId.make("thread-code-mode-other") },
+        });
+        for (const stranger of [otherSession, otherThread]) {
+          const attempt = yield* call(stranger, reply);
+          expect(JSON.stringify(attempt.result)).toContain("cannot continue");
+        }
+        // The same script under another code is not the run either.
+        const otherCode = yield* call(owner, reply, `${code} // changed`);
+        expect(JSON.stringify(otherCode.result)).toContain("cannot continue");
+        expect(ran).toEqual([]);
+
+        // None of that touched the run that waits for its owner.
+        const done = yield* call(owner, reply);
+        expect(done.result).toMatchObject({ ok: true, value: "ran" });
+        expect(ran).toEqual(["touch x"]);
+      }).pipe(Effect.scoped);
     });
   });
 });

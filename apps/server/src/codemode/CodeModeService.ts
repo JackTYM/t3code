@@ -2,7 +2,12 @@
 import * as NodeV8 from "node:v8";
 
 import { CodeMode } from "@opencode/codemode";
-import type { CodeModeCall, CodeModeScriptResult, ThreadId } from "@t3tools/contracts";
+import type {
+  CodeModeCall,
+  CodeModeScriptResult,
+  OrchestrationV2ThreadShell,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -33,29 +38,40 @@ import {
   summarizeImages,
   type MediaAttachment,
 } from "./media.ts";
+import { codeDigestOf } from "./approvalState.ts";
+import {
+  makeRunHost,
+  type Asker,
+  type Parking,
+  type RunAnswer,
+  type RunReply,
+} from "./ParkedRuns.ts";
 import { clipText, makePermissionBridge } from "./PermissionBridge.ts";
 import { makeShellPathCheck } from "./shellPaths.ts";
 
-/** How the bridge asks a person. The MCP handler builds it from McpClientInput.askApproval; tests pass a fake. */
-export interface CodeModeApprover {
-  readonly ask: (request: {
-    /** Unique per call; becomes askApproval's `state`/`key`. */
-    readonly state: string;
-    /** The whole question the person sees. */
-    readonly message: string;
-  }) => Effect.Effect<Approval>;
-}
+/** How the bridge asks a person. The run host builds it over the request's approver; tests pass a fake. */
+export type CodeModeApprover = Asker<RunAnswer>;
 
 export interface CodeModeRunInput {
   readonly threadId: ThreadId;
+  /** The caller's provider session; a run belongs to the session it started in. */
+  readonly sessionId?: string;
   readonly code: string;
-  readonly approver: CodeModeApprover;
+  /** From the request's `requestState`: continues the parked run of that token instead of starting one. */
+  readonly continuation?: { readonly token: string };
+  /**
+   * Asks over THIS request. A client that cannot be asked over a live session is asked by ending
+   * the call with the question ("asked"); the run then waits for the call that brings the answer.
+   */
+  readonly approver: Asker<Approval>;
 }
 
 /** The script's result, and the pictures it viewed: those travel as image blocks beside the JSON. */
 export interface CodeModeRunOutput {
   readonly result: CodeModeScriptResult;
   readonly media: ReadonlyArray<MediaAttachment>;
+  /** The question left in the request is this call's answer; `result` is a placeholder nobody reads. */
+  readonly asked?: true;
 }
 
 /** The thread, its workspace, or the run is gone: nothing was executed. Mapped to OrchestratorMcpFailure by the handler. */
@@ -92,6 +108,17 @@ const CUT_SLACK_BYTES = 128;
 
 const unavailable = (reason: string) => new CodeModeUnavailableError({ reason });
 
+const LOST_RUN_MESSAGE =
+  "This script was waiting for your approval and cannot continue: the server restarted, the wait ended, or it was already answered. Calls it made before that point already ran; check their effects before running it again.";
+
+/** A script that did not run (or no longer runs) to an end, told to the model as a result. */
+const failed = (message: string): CodeModeRunOutput => ({
+  result: { ok: false, error: { kind: "ExecutionFailure", message }, calls: [], durationMs: 0 },
+  media: [],
+});
+
+const ASKED: CodeModeRunOutput = { ...failed("Waiting for approval."), asked: true };
+
 class CodeModeHeapExceededError extends Schema.TaggedError<CodeModeHeapExceededError>()(
   "CodeModeHeapExceededError",
   { budgetBytes: Schema.Number },
@@ -99,7 +126,9 @@ class CodeModeHeapExceededError extends Schema.TaggedError<CodeModeHeapExceededE
 
 /**
  * Fails once the heap has grown `budgetBytes` past where it stood at the start. The interpreter
- * runs in time slices on this thread, so a runaway allocation still lets this poll fire.
+ * runs in time slices on this thread, so a runaway allocation still lets this poll fire. The
+ * baseline never moves, not even while a call waits on a person: the rest of the script keeps
+ * running then (a `Promise.all` branch), and each wait would otherwise forgive what came before it.
  */
 const exceedsHeapBudget = Effect.fn("CodeModeService.exceedsHeapBudget")(function* (
   budgetBytes: number,
@@ -177,6 +206,7 @@ export const make = Effect.fn("CodeModeService.make")(function* (
   const limits = { ...CODE_MODE_LIMITS, ...options.limits };
   const makeTools = options.makeTools ?? makeHostTools;
   const context = yield* Effect.context<Requirements>();
+  const host = yield* makeRunHost<CodeModeRunOutput>();
 
   // The cwd first (relative paths resolve against it), then the task-folder worktrees. Real paths,
   // because containment compares against what the filesystem resolves.
@@ -213,9 +243,22 @@ export const make = Effect.fn("CodeModeService.make")(function* (
     return { roots, shell };
   });
 
-  const run = Effect.fn("CodeModeService.run")(function* (input: CodeModeRunInput) {
+  // The run's own fiber: it outlives the request that started it when a question ends that request.
+  const execute = Effect.fn("CodeModeService.execute")(function* (
+    input: {
+      readonly threadId: ThreadId;
+      readonly code: string;
+      readonly roots: readonly [string, ...Array<string>];
+      readonly shell: OrchestrationV2ThreadShell;
+    },
+    run: {
+      readonly token: string;
+      readonly approver: CodeModeApprover;
+      readonly parking: Parking;
+    },
+  ) {
     const threads = yield* ThreadManagementService.ThreadManagementService;
-    const { roots, shell } = yield* workspace(input.threadId);
+    const { roots, shell } = input;
     const media = yield* makeMediaCollector();
     const onFileChange = yield* makeFileChangeRecorder({
       threadId: input.threadId,
@@ -245,7 +288,7 @@ export const make = Effect.fn("CodeModeService.make")(function* (
 
     // The adapter keeps this tool off in a read-only sandbox (and a Bot's mail reader never lists it).
     const bridge = yield* makePermissionBridge({
-      approver: input.approver,
+      approver: run.approver,
       currentModes,
       readOnlySandbox: false,
       pathsInside: yield* makeShellPathCheck(roots),
@@ -263,7 +306,11 @@ export const make = Effect.fn("CodeModeService.make")(function* (
     });
 
     const startedAt = yield* Clock.currentTimeMillis;
-    const elapsed = Clock.currentTimeMillis.pipe(Effect.map((now) => Math.max(0, now - startedAt)));
+    // The time spent waiting on a person is theirs, not the script's.
+    const elapsed = Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      return Math.max(0, now - startedAt - (yield* Ref.get(run.parking.parkedMs)));
+    });
 
     // An interrupted run (the person stopped the turn) is audited too.
     const audit = Effect.fnUntraced(function* (exit: Exit.Exit<CodeMode.Result | undefined>) {
@@ -289,9 +336,28 @@ export const make = Effect.fn("CodeModeService.make")(function* (
       });
     });
 
+    // The run's id is the token the client echoes, so a call's key names the run it belongs to.
+    const interpreted = runtime
+      .program(input.code, undefined, { runId: run.token })
+      .run()
+      .pipe(
+        Effect.map((ended): CodeMode.Result =>
+          ended.ok === "suspended"
+            ? {
+                ok: false,
+                error: {
+                  kind: "ExecutionFailure",
+                  message: "The program suspended, which isn't supported here.",
+                },
+                toolCalls: [],
+              }
+            : ended,
+        ),
+      );
+
     // `undefined` is a run the watchdog stopped.
     const outcome = yield* Effect.raceFirst(
-      runtime.execute(input.code),
+      interpreted,
       exceedsHeapBudget(limits.heapGrowthBytes, limits.heapPollMs),
     ).pipe(
       Effect.catchTags({ CodeModeHeapExceededError: () => Effect.undefined }),
@@ -330,7 +396,7 @@ export const make = Effect.fn("CodeModeService.make")(function* (
           resultCap,
         ),
         media: attachments,
-      };
+      } satisfies CodeModeRunOutput;
     }
     const result: CodeModeScriptResult = outcome.ok
       ? {
@@ -340,7 +406,49 @@ export const make = Effect.fn("CodeModeService.make")(function* (
           ...shared,
         }
       : { ok: false, error: outcome.error, ...shared };
-    return { result: fitResult(result, resultCap), media: attachments };
+    return { result: fitResult(result, resultCap), media: attachments } satisfies CodeModeRunOutput;
+  });
+
+  const run = Effect.fn("CodeModeService.run")(function* (input: CodeModeRunInput) {
+    const sessionId = input.sessionId ?? "";
+    const codeDigest = codeDigestOf(input.code);
+    const reply: RunReply<CodeModeRunOutput> =
+      input.continuation === undefined
+        ? yield* Effect.gen(function* () {
+            const { roots, shell } = yield* workspace(input.threadId);
+            return yield* host
+              .start({
+                threadId: input.threadId,
+                sessionId,
+                codeDigest,
+                approver: input.approver,
+                body: (parked) =>
+                  execute(
+                    { threadId: input.threadId, code: input.code, roots, shell },
+                    parked,
+                  ).pipe(Effect.provideContext(context)),
+                onDefect: () => failed("The script runner stopped unexpectedly."),
+              })
+              .pipe(Effect.mapError((error) => unavailable(error.reason)));
+          })
+        : yield* host
+            .continue({
+              token: input.continuation.token,
+              threadId: input.threadId,
+              sessionId,
+              codeDigest,
+              approver: input.approver,
+            })
+            .pipe(
+              Effect.catchTags({
+                ScriptRunLostError: () =>
+                  Effect.succeed<RunReply<CodeModeRunOutput>>({
+                    _tag: "Finished",
+                    value: failed(LOST_RUN_MESSAGE),
+                  }),
+              }),
+            );
+    return reply._tag === "Asked" ? ASKED : reply.value;
   }, Effect.provideContext(context));
 
   return CodeModeService.of({ run });

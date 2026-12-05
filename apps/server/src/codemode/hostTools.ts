@@ -7,6 +7,8 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import * as ProcessRunner from "../processRunner.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
@@ -55,6 +57,23 @@ export const HOST_TOOL_CATALOG = CodeMode.make({
     view: Tool.make({ ...HOST_TOOL_SPECS.view, execute: () => Effect.die("catalog only") }),
   },
 }).catalog;
+
+// Models often write `content` for `contents`. The alias is accepted but not advertised in
+// HOST_TOOL_CATALOG, and both keys decode to `contents`, so hooks and approval previews only ever
+// see `contents`.
+const WRITE_INPUT = Schema.Union([
+  HOST_TOOL_SPECS.write.input,
+  Schema.Struct({ path: Schema.String, content: Schema.String }),
+]).pipe(
+  Schema.decodeTo(
+    HOST_TOOL_SPECS.write.input,
+    SchemaTransformation.transform({
+      decode: (value) =>
+        "contents" in value ? value : { path: value.path, contents: value.content },
+      encode: (value) => value,
+    }),
+  ),
+);
 
 const splitLines = (contents: string): Array<string> => {
   const lines = contents.split(/\r?\n/);
@@ -470,6 +489,7 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
 
   const write = Tool.make({
     ...HOST_TOOL_SPECS.write,
+    input: WRITE_INPUT,
     execute: Effect.fn("codemode.write")(function* (
       input: ToolInput<"write">,
       context: Tool.ToolContext,

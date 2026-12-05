@@ -134,6 +134,22 @@ describe("normalizeMcpResult", () => {
       });
     });
 
+    it("uses the structured content when the tool sent no text", () => {
+      expect(
+        normalize({ content: [], isError: true, structuredContent: { error: "E_SIM" } }),
+      ).toEqual({
+        ok: false,
+        message: '{"error":"E_SIM"}',
+      });
+    });
+
+    it("shows invisible and bidirectional characters and keeps newlines", () => {
+      expect(normalize({ content: [text("a\u202eb\u200bc\nd")], isError: true })).toEqual({
+        ok: false,
+        message: "a\\u{202e}b\\u{200b}c\nd",
+      });
+    });
+
     it("clips a long message", () => {
       const outcome = normalize({ content: [text("e".repeat(5_000))], isError: true });
       expect(!outcome.ok && outcome.message.length).toBeLessThanOrEqual(1_001);
