@@ -203,11 +203,6 @@ function childTurnsContinue(terminal: ProviderTerminalEvent): boolean {
   return terminal.status === "failed" && terminal.childTurnsContinue === true;
 }
 
-/** Launching runs still ingest running subagents; taking them over would duplicate events. */
-export function canRouteRelatedSubagent(status: OrchestrationV2Subagent["status"]): boolean {
-  return status === "completed";
-}
-
 function emptyOpenRunOwnedSubagentProjection(): OpenRunOwnedSubagentProjection {
   return {
     subagents: new Map(),
@@ -886,21 +881,25 @@ export const layer: Layer.Layer<
         const checkpointCaptureCommandId = CommandId.make(
           `command:effect:checkpoint.capture:${input.run.id}`,
         );
-        // Every terminal status captures, failed included: the checkpoint anchors "Edit from here" on the message,
-        // and a provider refusal is when the user most wants to reword and retry. Enqueue before later starts on this effect lane.
+        // Stopped runs capture rollback points for the next message; enqueue before later starts on this effect lane.
         const finalization = {
-          effects: [
-            {
-              id: `effect:checkpoint.capture:${input.run.id}`,
-              commandId: checkpointCaptureCommandId,
-              threadId: input.run.threadId,
-              request: {
-                type: "checkpoint.capture" as const,
-                runId: input.run.id,
-                scopeId: input.checkpointScope.id,
-              },
-            },
-          ],
+          effects:
+            input.terminal.status === "completed" ||
+            input.terminal.status === "interrupted" ||
+            input.terminal.status === "cancelled"
+              ? [
+                  {
+                    id: `effect:checkpoint.capture:${input.run.id}`,
+                    commandId: checkpointCaptureCommandId,
+                    threadId: input.run.threadId,
+                    request: {
+                      type: "checkpoint.capture" as const,
+                      runId: input.run.id,
+                      scopeId: input.checkpointScope.id,
+                    },
+                  },
+                ]
+              : [],
           events: [
             ...cascadedSubagentEvents,
             ...(yield* interruptLostToolCalls({
