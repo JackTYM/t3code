@@ -460,8 +460,19 @@ export async function pickComposerImages(input: { readonly existingCount: number
   };
 }
 
+export type ComposerMediaSource = "library" | "camera";
+
+async function isCameraUnavailableIosSimulator(): Promise<boolean> {
+  const [{ Platform }, { isDevice }] = await Promise.all([
+    import("react-native"),
+    import("expo-device"),
+  ]);
+  return Platform.OS === "ios" && !isDevice;
+}
+
 export async function pickComposerMedia(input: {
   readonly existingCount: number;
+  readonly source?: ComposerMediaSource;
   readonly maxVideoBytes?: number;
   readonly acceptSelection?: () => boolean;
 }): Promise<{
@@ -488,23 +499,47 @@ export async function pickComposerMedia(input: {
     };
   }
 
-  // Android pickers report background state; guard against deferred restarts mid-pick.
+  // Expo's iOS camera picker crashes rather than rejects where there is no camera.
+  if (input.source === "camera" && (await isCameraUnavailableIosSimulator())) {
+    return { attachments: [], error: m(msg("Could not open the camera.")) };
+  }
+
+  // Android pickers and permission prompts report background state; guard against deferred restarts mid-pick.
   const endHandoff = beginForegroundHandoff();
   let result: Awaited<ReturnType<typeof imagePicker.launchImageLibraryAsync>>;
   try {
-    result = await imagePicker.launchImageLibraryAsync({
-      mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
-      allowsMultipleSelection: true,
-      selectionLimit: remainingSlots,
-      // Base64 makes iOS decode all full-size photos and stalls JS with large strings; read bytes only as needed.
-      base64: false,
-      quality: 1,
-      shouldDownloadFromNetwork: true,
-    });
+    if (input.source === "camera") {
+      const permission = await imagePicker.requestCameraPermissionsAsync().catch(() => null);
+      if (!permission?.granted) {
+        return {
+          attachments: [],
+          error: m(msg("Camera access was denied for this app. Open Settings to enable it.")),
+        };
+      }
+    }
+    result = await (input.source === "camera"
+      ? imagePicker.launchCameraAsync({
+          mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
+          base64: false,
+          quality: 1,
+        })
+      : imagePicker.launchImageLibraryAsync({
+          mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
+          allowsMultipleSelection: true,
+          selectionLimit: remainingSlots,
+          // Base64 makes iOS decode all full-size photos and stalls JS with large strings; read bytes only as needed.
+          base64: false,
+          quality: 1,
+          shouldDownloadFromNetwork: true,
+        }));
   } catch (error) {
     return {
       attachments: [],
-      error: errorDisplayMessage(error, m) ?? m(msg("Could not open the photo library.")),
+      error:
+        errorDisplayMessage(error, m) ??
+        (input.source === "camera"
+          ? m(msg("Could not open the camera."))
+          : m(msg("Could not open the photo library."))),
     };
   } finally {
     endHandoff();
@@ -642,83 +677,6 @@ async function collectPickedAssets(
     attachments,
     error,
   };
-}
-
-/**
- * Capture from the camera instead of picking an existing file. Kept apart from
- * `pickComposerMedia` because camera permission has its own failure mode that
- * needs its own message; everything after capture is shared.
- */
-export async function captureComposerMedia(input: {
-  readonly existingCount: number;
-  readonly maxVideoBytes?: number;
-  readonly acceptSelection?: () => boolean;
-}): Promise<{
-  readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  readonly error: string | null;
-}> {
-  const remainingSlots = PROVIDER_SEND_TURN_MAX_ATTACHMENTS - input.existingCount;
-  if (remainingSlots <= 0) {
-    return {
-      attachments: [],
-      // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-      error: `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} attachments per message.`,
-    };
-  }
-
-  let imagePicker: Awaited<ReturnType<typeof loadImagePicker>>;
-  try {
-    imagePicker = await loadImagePicker();
-  } catch (error) {
-    return {
-      attachments: [],
-      // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-      error: error instanceof Error ? error.message : "The camera is unavailable right now.",
-    };
-  }
-
-  // Asked for explicitly: launching without it leaves iOS dismissing the sheet
-  // with no explanation, so a refusal needs its own message.
-  const permission = await imagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) {
-    return {
-      attachments: [],
-      error: permission.canAskAgain
-        ? // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-          "Camera access is needed to take a photo."
-        : // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-          "Camera access is off for T3 Code. Turn it on in Settings to take a photo.",
-    };
-  }
-
-  // The camera activity reports the app as backgrounded on Android; the guard
-  // keeps background-triggered restarts from losing the shot.
-  const endHandoff = beginForegroundHandoff();
-  let result: Awaited<ReturnType<typeof imagePicker.launchCameraAsync>>;
-  try {
-    result = await imagePicker.launchCameraAsync({
-      mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
-      base64: false,
-      quality: 1,
-    });
-  } catch (error) {
-    return {
-      attachments: [],
-      // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-      error: error instanceof Error ? error.message : "Could not open the camera.",
-    };
-  } finally {
-    endHandoff();
-  }
-
-  if (result.canceled || input.acceptSelection?.() === false) {
-    return { attachments: [], error: null };
-  }
-
-  return await collectPickedAssets(result.assets, {
-    remainingSlots,
-    ...(input.maxVideoBytes === undefined ? {} : { maxVideoBytes: input.maxVideoBytes }),
-  });
 }
 
 function mimeTypeFromUri(uri: string): string {

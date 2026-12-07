@@ -9,12 +9,12 @@ import { nextPastedTextFileName } from "@t3tools/client-runtime/text-paste";
 import { imageMimeType } from "@t3tools/shared/image";
 import type { ComposerTextPaste } from "../components/ComposerEditor";
 import {
-  captureComposerMedia,
   convertPastedImagesToAttachments,
   createComposerFileAttachment,
   createPastedTextComposerAttachment,
   pickComposerFiles,
   pickComposerMedia,
+  type ComposerMediaSource,
   removePersistedComposerAttachmentFile,
   type DraftComposerAttachment,
 } from "../lib/composerImages";
@@ -73,13 +73,14 @@ export function useComposerAttachmentActions(props: {
     ];
     if (problems.length) Dialog.alert(title, problems.join("\n\n"));
   };
-  const addDraftMedia = async (pick: typeof pickComposerMedia) => {
+  const onPickDraftMedia = async (source: ComposerMediaSource) => {
     const key = props.draftKey;
     if (!key || props.locked) return;
     const insertion = captureComposerDraftInsertion(key);
     await withDraftOperation(key, async (signal) => {
-      const result = await pick({
+      const result = await pickComposerMedia({
         existingCount: countComposerDraftAttachmentsAfterSelection(key, insertion),
+        source,
         maxVideoBytes: capabilities?.fileAttachments?.maxUploadBytes,
       });
       report(
@@ -89,8 +90,6 @@ export function useComposerAttachmentActions(props: {
       );
     });
   };
-  const onPickDraftMedia = () => addDraftMedia(pickComposerMedia);
-  const onCaptureDraftMedia = () => addDraftMedia(captureComposerMedia);
   const onPickDraftFiles = async () => {
     const key = props.draftKey;
     if (!key || props.locked) return;
@@ -208,7 +207,6 @@ export function useComposerAttachmentActions(props: {
     });
   };
   return {
-    onCaptureDraftMedia,
     onPickDraftMedia,
     onPickDraftFiles,
     onNativePasteImages,

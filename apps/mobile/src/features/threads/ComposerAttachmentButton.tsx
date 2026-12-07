@@ -5,25 +5,19 @@ import { Pressable } from "react-native";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
+import type { ComposerMediaSource } from "../../lib/composerImages";
 
-const CAMERA_ACTION: MenuAction = {
-  id: "camera",
-  title: msg("Take Photo or Video"),
-  image: "camera",
-};
-const PHOTOS_ACTION: MenuAction = { id: "photos", title: msg("Photo Library"), image: "photo" };
-const FILES_ACTION: MenuAction = { id: "files", title: msg("Choose Files"), image: "folder" };
-
-const ATTACHMENT_MENU_ACTIONS: MenuAction[] = [CAMERA_ACTION, PHOTOS_ACTION, FILES_ACTION];
-// Files are a server capability; the camera and the library are not.
-const MEDIA_ONLY_MENU_ACTIONS: MenuAction[] = [CAMERA_ACTION, PHOTOS_ACTION];
+const MEDIA_MENU_ACTIONS: MenuAction[] = [
+  { id: "camera", title: msg("Take Photo or Video"), image: "camera" },
+  { id: "photos", title: msg("Photo Library"), image: "photo" },
+];
+const FILES_MENU_ACTION: MenuAction = { id: "files", title: msg("Choose Files"), image: "folder" };
 
 export function ComposerAttachmentButton(props: {
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
   readonly supportsFiles: boolean;
-  readonly onCaptureMedia: () => Promise<void>;
-  readonly onPickMedia: () => Promise<void>;
+  readonly onPickMedia: (source: ComposerMediaSource) => Promise<void>;
   readonly onPickFiles: () => Promise<void>;
 }) {
   const gt = useGT();
@@ -50,20 +44,21 @@ export function ComposerAttachmentButton(props: {
   if (props.disabled) {
     return button;
   }
+  const actions = props.supportsFiles
+    ? [...MEDIA_MENU_ACTIONS, FILES_MENU_ACTION]
+    : MEDIA_MENU_ACTIONS;
 
   return (
     <Menu
       accessible
       accessibilityLabel={gt`Add attachment`}
       accessibilityRole="button"
-      actions={(props.supportsFiles ? ATTACHMENT_MENU_ACTIONS : MEDIA_ONLY_MENU_ACTIONS).map(
-        (action) => ({ ...action, title: m(action.title) }),
-      )}
+      actions={actions.map((action) => ({ ...action, title: m(action.title) }))}
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === "camera") {
-          void props.onCaptureMedia();
+          void props.onPickMedia("camera");
         } else if (nativeEvent.event === "photos") {
-          void props.onPickMedia();
+          void props.onPickMedia("library");
         } else if (nativeEvent.event === "files") {
           void props.onPickFiles();
         }

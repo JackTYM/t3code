@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
 import type { ComposerAttachmentUploadState } from "./composerAttachmentUploadQueue";
 
 const files = new Map<
@@ -13,6 +12,8 @@ const imagePicker = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-image-picker", () => imagePicker);
+vi.mock("expo-device", () => ({ isDevice: true }));
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 
 const manipulator = vi.hoisted(() => {
   const state = { sourceSize: { width: 0, height: 0 }, renderedBase64: "cmVuZGVyZWQ=" };
@@ -269,50 +270,22 @@ describe("camera capture", () => {
     imagePicker.launchCameraAsync.mockReset();
   });
 
-  it("explains a refusal that can still be granted", async () => {
-    imagePicker.requestCameraPermissionsAsync.mockResolvedValue({
-      granted: false,
-      canAskAgain: true,
-    });
-    const { captureComposerMedia } = await import("./composerImages");
+  it("explains a refusal and never opens the camera", async () => {
+    imagePicker.requestCameraPermissionsAsync.mockResolvedValue({ granted: false });
+    const { pickComposerMedia } = await import("./composerImages");
 
-    const result = await captureComposerMedia({ existingCount: 0 });
-    expect(result).toEqual({
-      attachments: [],
-      error: "Camera access is needed to take a photo.",
-    });
-    expect(imagePicker.launchCameraAsync).not.toHaveBeenCalled();
-  });
-
-  it("points at Settings once the system will no longer ask", async () => {
-    imagePicker.requestCameraPermissionsAsync.mockResolvedValue({
-      granted: false,
-      canAskAgain: false,
-    });
-    const { captureComposerMedia } = await import("./composerImages");
-
-    const result = await captureComposerMedia({ existingCount: 0 });
+    const result = await pickComposerMedia({ existingCount: 0, source: "camera" });
     expect(result.error).toContain("Settings");
     expect(imagePicker.launchCameraAsync).not.toHaveBeenCalled();
-  });
-
-  it("never asks for permission when the message is already full", async () => {
-    const { captureComposerMedia } = await import("./composerImages");
-
-    const result = await captureComposerMedia({
-      existingCount: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-    });
-    expect(result.error).toContain("up to");
-    expect(imagePicker.requestCameraPermissionsAsync).not.toHaveBeenCalled();
   });
 
   it("only offers video capture where the server accepts video uploads", async () => {
     imagePicker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true });
     imagePicker.launchCameraAsync.mockResolvedValue({ canceled: true, assets: null });
-    const { captureComposerMedia } = await import("./composerImages");
+    const { pickComposerMedia } = await import("./composerImages");
 
-    await captureComposerMedia({ existingCount: 0 });
-    await captureComposerMedia({ existingCount: 0, maxVideoBytes: 1024 });
+    await pickComposerMedia({ existingCount: 0, source: "camera" });
+    await pickComposerMedia({ existingCount: 0, source: "camera", maxVideoBytes: 1024 });
     expect(imagePicker.launchCameraAsync.mock.calls.map(([options]) => options.mediaTypes)).toEqual(
       [["images"], ["images", "videos"]],
     );
@@ -321,24 +294,11 @@ describe("camera capture", () => {
   it("treats a cancelled capture as nothing to attach", async () => {
     imagePicker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true });
     imagePicker.launchCameraAsync.mockResolvedValue({ canceled: true, assets: null });
-    const { captureComposerMedia } = await import("./composerImages");
+    const { pickComposerMedia } = await import("./composerImages");
 
-    expect(await captureComposerMedia({ existingCount: 0 })).toEqual({
+    expect(await pickComposerMedia({ existingCount: 0, source: "camera" })).toEqual({
       attachments: [],
       error: null,
     });
-  });
-
-  it("applies the library's video rule to captured assets", async () => {
-    imagePicker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true });
-    imagePicker.launchCameraAsync.mockResolvedValue({
-      canceled: false,
-      assets: [{ type: "video", uri: "file:///clip.mov", mimeType: "video/quicktime" }],
-    });
-    const { captureComposerMedia } = await import("./composerImages");
-
-    const result = await captureComposerMedia({ existingCount: 0 });
-    expect(result.attachments).toEqual([]);
-    expect(result.error).toBe("Video attachments are unavailable here.");
   });
 });

@@ -65,6 +65,8 @@ export interface TimelineRowSharedState {
   onOpenMentionFile: (path: string, event: { metaKey: boolean; ctrlKey: boolean }) => void;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;
+  /** Bare commands on this host run in cmd or PowerShell. */
+  windowsHost?: boolean;
   skills: ReadonlyArray<ServerProviderSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   activeThreadEnvironmentId: EnvironmentId;

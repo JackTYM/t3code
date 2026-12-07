@@ -598,7 +598,6 @@ export function NewTaskDraftScreen(props: {
     environmentConnected && flow.branchesLoading && flow.availableBranches.length === 0;
 
   const {
-    onCaptureDraftMedia: handleCaptureMedia,
     onPickDraftMedia: handlePickMedia,
     onPickDraftFiles: handlePickFiles,
     onNativePasteImages: handleNativePasteImages,
@@ -1138,7 +1137,6 @@ export function NewTaskDraftScreen(props: {
         usesAutomaticContentInsets
         onOpenConnectionEditor={() => navigation.navigate("Connections")}
         onChangeDraftMessage={flow.setPrompt}
-        onCaptureDraftMedia={handleCaptureMedia}
         onPickDraftMedia={handlePickMedia}
         onPickDraftFiles={handlePickFiles}
         onNativePasteImages={handleNativePasteImages}
