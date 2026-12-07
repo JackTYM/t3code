@@ -27,7 +27,9 @@ export const displayPath = (
 };
 
 const outside = (requested: string) =>
-  toolError(`${requested} is outside the workspace. Use tools.bash for files elsewhere.`);
+  toolError(
+    `${requested} is outside the workspace, which the file tools cannot leave. Use tools.bash (an absolute path, or its cwd option) for files elsewhere.`,
+  );
 
 /**
  * Containment is a wall in every permission mode: lexical first, then the deepest existing

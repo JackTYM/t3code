@@ -49,6 +49,7 @@ import {
 } from "./ParkedRuns.ts";
 import { clipText, makePermissionBridge } from "./PermissionBridge.ts";
 import { makeShellPathCheck } from "./shellPaths.ts";
+import { pointAtSource } from "./syntaxHint.ts";
 
 /** How the bridge asks a person. The run host builds it over the request's approver; tests pass a fake. */
 export type CodeModeApprover = Asker<RunAnswer>;
@@ -410,7 +411,7 @@ export const make = Effect.fn("CodeModeService.make")(function* (
           ...(outcome.warnings === undefined ? {} : { warnings: outcome.warnings }),
           ...shared,
         }
-      : { ok: false, error: outcome.error, ...shared };
+      : { ok: false, error: pointAtSource(input.code, outcome.error), ...shared };
     return { result: fitResult(result, resultCap), media: attachments } satisfies CodeModeRunOutput;
   });
 

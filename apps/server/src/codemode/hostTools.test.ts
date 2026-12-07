@@ -893,11 +893,29 @@ it.layer(layerTest, { excludeTestServices: true })("host tools", (it) => {
       }),
     );
 
-    it.effect("refuses a cwd outside the workspace", () =>
+    it.effect("runs in a cwd outside the workspace, since a command can cd there anyway", () =>
       Effect.gen(function* () {
         const { tools } = yield* setup;
-        expect(yield* failure(tools.bash, { command: "ls", cwd: "/" })).toContain(
-          "outside the workspace",
+        const elsewhere = yield* makeRoot;
+        yield* writeFile(elsewhere, "elsewhere.txt", "x");
+        const result = yield* call(tools.bash, { command: "ls", cwd: elsewhere });
+        expect(result).toMatchObject({ exitCode: 0 });
+        expect(result.stdout).toBe("elsewhere.txt\n");
+      }),
+    );
+
+    it.effect("says what is wrong with an unusable cwd or command", () =>
+      Effect.gen(function* () {
+        const { root, tools } = yield* setup;
+        yield* writeFile(root, "file.txt", "x");
+        expect(yield* failure(tools.bash, { command: "ls", cwd: "missing" })).toContain(
+          "does not exist",
+        );
+        expect(yield* failure(tools.bash, { command: "ls", cwd: "file.txt" })).toContain(
+          "not a directory",
+        );
+        expect(yield* failure(tools.bash, { command: "ls", cwd: "~/x" })).toContain(
+          "absolute path",
         );
         expect(yield* failure(tools.bash, { command: "  " })).toContain("empty");
       }),

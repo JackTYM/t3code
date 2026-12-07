@@ -336,6 +336,19 @@ describe("CodeModeService", () => {
     ).pipe(Effect.provide(layer)),
   );
 
+  it.effect("a syntax error shows the line and a caret at the failing spot", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { run } = yield* harness();
+        const result = yield* run("const rows = [1, 2;\nreturn rows");
+        expect(result).toMatchObject({ ok: false, error: { kind: "ParseError" } });
+        expect(
+          result.error?.message?.endsWith("\n  const rows = [1, 2;\n" + " ".repeat(20) + "^"),
+        ).toBe(true);
+      }),
+    ).pipe(Effect.provide(layer)),
+  );
+
   it.effect("stops at the call limit and keeps the calls it admitted", () =>
     Effect.scoped(
       Effect.gen(function* () {

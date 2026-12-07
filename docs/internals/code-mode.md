@@ -20,7 +20,7 @@ A script that asks waits where it stands. A client that cannot be asked over a l
 
 ## Containment is separate from policy
 
-Policy answers "may this kind of call run in this mode". Containment answers "where". `read`, `glob`, `grep`, `write`, and `edit` can only reach the thread's workspace roots in every mode, symlink escapes included, because Full access is a statement about approval prompts and not an invitation to read outside the project. `bash` cannot be contained, so its working directory is confined and the approved command is the unit of trust. There is no command denylist. `bash` runs with the server's environment minus its `T3CODE_` and `VITE_` keys, as the integrated terminal does, and not the Claude instance's, so a provider's API keys and base URL never reach a script's commands.
+Policy answers "may this kind of call run in this mode". Containment answers "where". `read`, `glob`, `grep`, `write`, and `edit` can only reach the thread's workspace roots in every mode, symlink escapes included, because Full access is a statement about approval prompts and not an invitation to read outside the project. `bash` cannot be contained (a command can `cd` anywhere), so its `cwd` is not confined either: the approved command is the unit of trust, and a read-only command whose `cwd` leaves the workspace asks like one whose arguments do. There is no command denylist. `bash` runs with the server's environment minus its `T3CODE_` and `VITE_` keys, as the integrated terminal does, and not the Claude instance's, so a provider's API keys and base URL never reach a script's commands.
 
 ## Read-only commands are parsed, not sandboxed
 

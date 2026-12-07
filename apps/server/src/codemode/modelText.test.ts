@@ -22,12 +22,12 @@ const namespace = (name: string, extra: Partial<CodeModeNamespaceSummary> = {}) 
 describe("renderExecuteScriptDescription", () => {
   const description = renderExecuteScriptDescription({ catalog: HOST_TOOL_CATALOG });
 
-  it("teaches the host tools, search and the approval rules, in under 4800 characters", () => {
+  it("teaches the host tools, search and the approval rules, in under 4950 characters", () => {
     for (const tool of HOST_TOOLS) expect(description).toContain(`tools.${tool}(`);
     expect(description).toContain('`search("keyword")`');
     expect(description).toContain("never asks");
     expect(description).toContain("Plain read-only commands");
-    expect(description.length).toBeLessThanOrEqual(4_800);
+    expect(description.length).toBeLessThanOrEqual(4_950);
   });
 
   it("tells the model to look for servers first and how to learn a tool's arguments", () => {

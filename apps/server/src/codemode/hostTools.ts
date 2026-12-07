@@ -469,14 +469,34 @@ export const makeHostTools = Effect.fn("codemode.makeHostTools")(function* (
     }),
   });
 
+  // Unlike the file tools, a command is not confined to the workspace (it can `cd` anywhere), so
+  // its cwd is not either. Whether it may run is the permission policy's call, not a path wall.
+  const bashCwd = Effect.fn("codemode.bashCwd")(function* (requested: string | undefined) {
+    if (requested === undefined) return roots[0];
+    if (requested.trim() === "") return yield* toolError("cwd must not be empty.");
+    if (requested.includes("\0")) return yield* toolError("cwd must not contain NUL bytes.");
+    if (requested.startsWith("~")) {
+      return yield* toolError(
+        `cwd ${requested} starts with ~, which is not expanded. Use an absolute path.`,
+      );
+    }
+    const absolutePath = path.resolve(roots[0], requested);
+    const info = yield* fileSystem.stat(absolutePath).pipe(Effect.option);
+    if (info._tag === "None") return yield* toolError(`cwd ${absolutePath} does not exist.`);
+    if (info.value.type !== "Directory") {
+      return yield* toolError(`cwd ${absolutePath} is not a directory.`);
+    }
+    return absolutePath;
+  });
+
   const bash = Tool.make({
     ...HOST_TOOL_SPECS.bash,
     execute: Effect.fn("codemode.bash")(function* (input: ToolInput<"bash">) {
       if (input.command.trim() === "") return yield* toolError("command must not be empty.");
-      const cwd = yield* resolve(input.cwd ?? ".");
+      const cwd = yield* bashCwd(input.cwd);
       return yield* runBash({
         command: input.command,
-        cwd: cwd.absolutePath,
+        cwd,
         timeoutMs: input.timeoutMs ?? LIMITS.bashDefaultTimeoutMs,
         environment,
       }).pipe(
