@@ -84,11 +84,11 @@ export function resolveBulkGroupLeader<
 
 export type ThreadGroupingAction = Extract<
   ThreadActionMenuId,
-  "start-bot" | "remove-from-group" | "ungroup"
+  "start-bot" | "remove-from-crew" | "ungroup-crew"
 >;
 
 export function isThreadGroupingAction(action: ThreadActionMenuId): action is ThreadGroupingAction {
-  return action === "start-bot" || action === "remove-from-group" || action === "ungroup";
+  return action === "start-bot" || action === "remove-from-crew" || action === "ungroup-crew";
 }
 
 function reportFailure(title: string, result: Parameters<typeof isAtomCommandInterrupted>[0]) {
@@ -104,7 +104,9 @@ function reportFailure(title: string, result: Parameters<typeof isAtomCommandInt
 }
 
 export function useThreadGroupingActions() {
-  const setGroup = useOrchestrationCommand(threadEnvironment.setGroup, { reportFailure: false });
+  const setCrewLeader = useOrchestrationCommand(threadEnvironment.setCrewLeader, {
+    reportFailure: false,
+  });
   const setBotMuteChildren = useOrchestrationCommand(threadEnvironment.setBotMuteChildren, {
     reportFailure: false,
   });
@@ -112,7 +114,7 @@ export function useThreadGroupingActions() {
   const router = useRouter();
 
   const group = async (threadRef: ScopedThreadRef, leaderId: ThreadId | null) =>
-    setGroup({
+    setCrewLeader({
       environmentId: threadRef.environmentId,
       input: { threadId: threadRef.threadId, groupedUnderThreadId: leaderId },
     });
@@ -145,9 +147,9 @@ export function useThreadGroupingActions() {
     switch (action) {
       case "start-bot":
         return startBot(threadRef);
-      case "remove-from-group":
+      case "remove-from-crew":
         return reportFailure(m(msg("Failed to update group")), await group(threadRef, null));
-      case "ungroup": {
+      case "ungroup-crew": {
         const crew = crewOf(
           { environmentId: threadRef.environmentId, id: threadRef.threadId },
           readThreadShells(),

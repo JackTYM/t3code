@@ -111,3 +111,12 @@ it("advertises Bot tool inputs as top-level objects, which MCP clients require",
     expect(advertisedJsonSchema(tool)).toMatchObject({ type: "object" });
   }
 });
+
+it("advertises null for t3_queue beforeRunId, which moves a queued message to the end", () => {
+  const schema = advertisedJsonSchema(ThreadToolkit.tools.t3_queue) as {
+    properties: Record<string, unknown>;
+  };
+  expect(schema.properties.beforeRunId).toEqual({
+    anyOf: [{ type: "string" }, { type: "null" }],
+  });
+});

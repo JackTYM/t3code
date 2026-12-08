@@ -14,6 +14,7 @@ import {
   formatEstimatedCost,
   isWorkflowScriptMessage,
   projectedSubagentsToRuntime,
+  promptTitle,
   resolveWorkflowOpening,
   workflowMemberModelSelection,
 } from "./subagentRuntime.ts";
@@ -354,5 +355,12 @@ describe("formatEstimatedCost", () => {
     [250.4, "$250"],
   ])("formats %s", (costUsd, expected) => {
     expect(formatEstimatedCost(costUsd)).toBe(expected);
+  });
+});
+
+describe("promptTitle", () => {
+  it("cuts a long prompt without splitting a flag or joined emoji", () => {
+    expect(promptTitle(`${"x".repeat(75)}🇺🇸 and more`)).toBe(`${"x".repeat(75)}...`);
+    expect(promptTitle(`${"x".repeat(72)}👨‍👩‍👧 and more`)).toBe(`${"x".repeat(72)}...`);
   });
 });
