@@ -120,9 +120,8 @@ import {
   withProviderRuntimeModeLimits,
   type RuntimeModeChoice,
   selectableChoices,
-  threadSettingsShowsAgentsRow,
 } from "./thread-settings-options";
-import { useThreadSubagentRunGroups } from "./ThreadAgentsSheet";
+import { useThreadHasSubagents } from "./ThreadAgentsSheet";
 import {
   canCommitPendingModel,
   favoriteCatalogModels,
@@ -1632,7 +1631,7 @@ export function ExistingThreadSettingsRouteScreen({
   const draftSettings = useComposerDraftSettings(draftKey);
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
-  const subagentRunGroups = useThreadSubagentRunGroups(route.params);
+  const showsAgentsRow = useThreadHasSubagents(route.params);
 
   if (!selectedThread) {
     return <View className="flex-1 bg-sheet" />;
@@ -1663,7 +1662,6 @@ export function ExistingThreadSettingsRouteScreen({
     ) ?? null;
   const updateModelSelection = (selection: ModelSelection) =>
     selectThreadModel(route.params, selection);
-  const showsAgentsRow = threadSettingsShowsAgentsRow(subagentRunGroups);
 
   return (
     <ThreadSettingsPickerScreen

@@ -126,11 +126,3 @@ export function compatibleRuntimeModeForChoices(
 }
 
 export { selectableProviderOptionChoices as selectableChoices } from "@t3tools/client-runtime/model-traits";
-
-/**
- * Settings offers the Agents row only once the thread has spawned some; the
- * live pill on the working control covers an in-flight turn.
- */
-export function threadSettingsShowsAgentsRow(runGroups: ReadonlyArray<unknown>): boolean {
-  return runGroups.length > 0;
-}

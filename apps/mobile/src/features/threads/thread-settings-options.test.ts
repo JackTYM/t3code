@@ -18,7 +18,6 @@ import {
 import {
   RUNTIME_MODE_CHOICES,
   resolveNewThreadRuntimeMode,
-  threadSettingsShowsAgentsRow,
   runtimeModeChoicesForBoth,
   withManagedRuntimeModeLimits,
 } from "./thread-settings-options";
@@ -125,12 +124,5 @@ describe("prompt-controlled reasoning", () => {
         "ultracode",
       ),
     ).toEqual({ prompt: "solve it", modelOptions: [{ id: "effort", value: "ultracode" }] });
-  });
-});
-
-describe("threadSettingsShowsAgentsRow", () => {
-  it("is hidden until the thread has spawned an agent in any run", () => {
-    expect(threadSettingsShowsAgentsRow([])).toBe(false);
-    expect(threadSettingsShowsAgentsRow([{ runId: "an-older-run" }])).toBe(true);
   });
 });

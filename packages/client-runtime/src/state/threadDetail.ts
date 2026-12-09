@@ -14,12 +14,7 @@ import {
   runStopRequested,
   type ThreadQueueWorkflowState,
 } from "./threadWorkflows.ts";
-import {
-  deriveThreadSubagentRunGroups,
-  deriveThreadTurnSubagents,
-  type ThreadSubagentRunGroup,
-  type ThreadTurnSubagents,
-} from "./threadSubagents.ts";
+import { deriveThreadTurnSubagents, type ThreadTurnSubagents } from "./threadSubagents.ts";
 import {
   deriveUsageLimitNoticeRows,
   presentRunStop,
@@ -297,8 +292,6 @@ export function sameThreadStructure(
   );
 }
 
-const EMPTY_SUBAGENT_RUN_GROUPS: ReadonlyArray<ThreadSubagentRunGroup> = Object.freeze([]);
-
 export function createEnvironmentThreadDetailAtoms<E>(
   threadStateAtom: (
     environmentId: ScopedThreadRef["environmentId"],
@@ -512,44 +505,36 @@ export function createEnvironmentThreadDetailAtoms<E>(
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-queue-count:${key}`));
   });
 
+  const subagentsSourceAtomFamily = Atom.family((key: string) => {
+    let previous: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents"> | null = null;
+    return Atom.make((get) => {
+      const projection = Option.getOrNull(get(threadStateValueAtomFamily(key)).data);
+      if (projection === null) {
+        previous = null;
+      } else if (
+        projection.runs !== previous?.runs ||
+        projection.subagents !== previous?.subagents
+      ) {
+        previous = { runs: projection.runs, subagents: projection.subagents };
+      }
+      return previous;
+    }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-subagents-source:${key}`));
+  });
+
   const turnSubagentsAtomFamily = Atom.family((key: string) => {
     let previous: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents"> | null = null;
     let value: ThreadTurnSubagents | null = null;
     return Atom.make((get) => {
-      const projection = Option.getOrNull(get(threadStateValueAtomFamily(key)).data);
-      if (projection === null) {
+      const source = get(subagentsSourceAtomFamily(key));
+      if (source === null) {
         previous = null;
         value = null;
-      } else if (
-        projection.runs !== previous?.runs ||
-        projection.subagents !== previous?.subagents
-      ) {
-        const { runs, subagents } = projection;
-        previous = { runs, subagents };
-        value = deriveThreadTurnSubagents(previous);
+      } else if (source !== previous) {
+        previous = source;
+        value = deriveThreadTurnSubagents(source);
       }
       return value;
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-turn-subagents:${key}`));
-  });
-
-  const subagentRunGroupsAtomFamily = Atom.family((key: string) => {
-    let previous: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents"> | null = null;
-    let value: ReadonlyArray<ThreadSubagentRunGroup> = EMPTY_SUBAGENT_RUN_GROUPS;
-    return Atom.make((get) => {
-      const projection = Option.getOrNull(get(threadStateValueAtomFamily(key)).data);
-      if (projection === null) {
-        previous = null;
-        value = EMPTY_SUBAGENT_RUN_GROUPS;
-      } else if (
-        projection.runs !== previous?.runs ||
-        projection.subagents !== previous?.subagents
-      ) {
-        const { runs, subagents } = projection;
-        previous = { runs, subagents };
-        value = deriveThreadSubagentRunGroups(previous);
-      }
-      return value;
-    }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-subagent-runs:${key}`));
   });
 
   const checkpointSummariesAtomFamily = Atom.family((key: string) => {
@@ -681,8 +666,8 @@ export function createEnvironmentThreadDetailAtoms<E>(
     queueWorkflowAtom: (ref: ScopedThreadRef) => queueWorkflowAtomFamily(threadKey(ref)),
     queuedCountAtom: (ref: ScopedThreadRef) => queuedCountAtomFamily(threadKey(ref)),
     runStopAtom: (ref: ScopedThreadRef) => runStopAtomFamily(threadKey(ref)),
+    subagentsSourceAtom: (ref: ScopedThreadRef) => subagentsSourceAtomFamily(threadKey(ref)),
     turnSubagentsAtom: (ref: ScopedThreadRef) => turnSubagentsAtomFamily(threadKey(ref)),
-    subagentRunGroupsAtom: (ref: ScopedThreadRef) => subagentRunGroupsAtomFamily(threadKey(ref)),
     checkpointSummariesAtom: (ref: ScopedThreadRef) =>
       checkpointSummariesAtomFamily(threadKey(ref)),
     stateAtom: (ref: ScopedThreadRef) => threadStateValueAtomFamily(threadKey(ref)),
