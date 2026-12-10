@@ -14,7 +14,8 @@ interface OpenDiffFilePrimaryActionInput {
   readonly repositoryRoot?: string | undefined;
   /** Honours the "Open files in" setting; see `useOpenFile`. */
   readonly openFile: (request: { workspacePath: string; event?: DiffFileClick }) => void;
-  readonly openInEditor: (targetPath: string) => void;
+  /** Opens a path as written: a diff names files, so `report.txt:12` is not a line link. */
+  readonly openInEditor: (targetPath: string, options: { readonly exactPath: true }) => void;
   readonly event?: DiffFileClick | undefined;
 }
 
@@ -126,5 +127,7 @@ export function openDiffFilePrimaryAction({
 
   // Without a thread there is no panel to open into, so this stays an editor
   // open whatever the setting says.
-  openInEditor(activeCwd ? joinDiffFilePath(activeCwd, workspaceFilePath) : workspaceFilePath);
+  openInEditor(activeCwd ? joinDiffFilePath(activeCwd, workspaceFilePath) : workspaceFilePath, {
+    exactPath: true,
+  });
 }
