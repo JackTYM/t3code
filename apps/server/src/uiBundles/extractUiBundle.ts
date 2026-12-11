@@ -250,18 +250,19 @@ export const extractUiBundle = Effect.fn("extractUiBundle")(
       if (!files.has("index.html")) {
         return yield* new UiBundleExtractError({ reason: "missing-index" });
       }
-      const innerCompat = yield* Effect.gen(function* () {
-        if (!files.has("ui-compat.json")) return null;
-        const compatPath = path.join(stagingRoot, "ui-compat.json");
-        const info = yield* fs.stat(compatPath);
-        if (info.size > BigInt(MAX_COMPAT_BYTES)) return null;
-        return yield* fs
-          .readFileString(compatPath)
-          .pipe(
-            Effect.flatMap(decodeInnerCompat),
-            Effect.catchTags({ SchemaError: () => Effect.succeed(null) }),
-          );
-      });
+      const compatPath = path.join(stagingRoot, "ui-compat.json");
+      const compatSize = files.has("ui-compat.json")
+        ? (yield* fs.stat(compatPath)).size
+        : undefined;
+      const innerCompat =
+        compatSize === undefined || compatSize > BigInt(MAX_COMPAT_BYTES)
+          ? null
+          : yield* fs
+              .readFileString(compatPath)
+              .pipe(
+                Effect.flatMap(decodeInnerCompat),
+                Effect.catchTags({ SchemaError: () => Effect.succeed(null) }),
+              );
       if (
         innerCompat === null ||
         innerCompat.contractsHash !== manifest.contractsHash ||

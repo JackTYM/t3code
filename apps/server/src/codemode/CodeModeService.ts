@@ -420,23 +420,24 @@ export const make = Effect.fn("CodeModeService.make")(function* (
     const codeDigest = codeDigestOf(input.code);
     const reply: RunReply<CodeModeRunOutput> =
       input.continuation === undefined
-        ? yield* Effect.gen(function* () {
-            const { roots, shell } = yield* workspace(input.threadId);
-            return yield* host
-              .start({
-                threadId: input.threadId,
-                sessionId,
-                codeDigest,
-                approver: input.approver,
-                body: (parked) =>
-                  execute(
-                    { threadId: input.threadId, code: input.code, roots, shell },
-                    parked,
-                  ).pipe(Effect.provideContext(context)),
-                onDefect: () => failed("The script runner stopped unexpectedly."),
-              })
-              .pipe(Effect.mapError((error) => unavailable(error.reason)));
-          })
+        ? yield* workspace(input.threadId).pipe(
+            Effect.flatMap(({ roots, shell }) =>
+              host
+                .start({
+                  threadId: input.threadId,
+                  sessionId,
+                  codeDigest,
+                  approver: input.approver,
+                  body: (parked) =>
+                    execute(
+                      { threadId: input.threadId, code: input.code, roots, shell },
+                      parked,
+                    ).pipe(Effect.provideContext(context)),
+                  onDefect: () => failed("The script runner stopped unexpectedly."),
+                })
+                .pipe(Effect.mapError((error) => unavailable(error.reason))),
+            ),
+          )
         : yield* host
             .continue({
               token: input.continuation.token,

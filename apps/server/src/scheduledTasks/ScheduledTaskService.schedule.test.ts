@@ -516,7 +516,8 @@ it.effect("a dispatch that never returns does not stop other due tasks", () =>
         isNonGitProject: () => Effect.succeed(false),
       }),
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-        namedProjectsRoot: "/projects",
+        namedProjectsRoot: Effect.succeed("/projects"),
+        homeRoot: "/unused-home",
         isScratchProject: () => Effect.succeed(false),
       }),
       Layer.mock(ThreadManagementService.ThreadManagementService)({}),

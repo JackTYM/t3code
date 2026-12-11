@@ -26,7 +26,6 @@ const make = Effect.gen(function* () {
   const peers = yield* PeerMcpClient.PeerMcpClient;
 
   const renewAll = Effect.gen(function* () {
-    if (!(yield* links.enabled)) return;
     // Links already expired cannot be renewed, so only the live ones are asked.
     const live = yield* links.names;
     yield* Effect.forEach(

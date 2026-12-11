@@ -12,18 +12,19 @@ import * as PeerMcpClient from "./PeerMcpClient.ts";
 const laptop = EnvironmentId.make("environment-laptop");
 const spare = EnvironmentId.make("environment-spare");
 
-const build = Effect.fn(function* (enabled: boolean, asleep: ReadonlySet<EnvironmentId>) {
+const build = Effect.fn(function* (asleep: ReadonlySet<EnvironmentId>) {
   const touched = yield* Ref.make<ReadonlyArray<EnvironmentId>>([]);
   const layer = PeerLinkKeepalive.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
+        // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test that predates the rule
         Layer.mock(PeerLinks.PeerLinks)({
-          enabled: Effect.succeed(enabled),
           names: Effect.succeed([
             { environmentId: laptop, label: "Laptop" },
             { environmentId: spare, label: "Spare" },
           ]),
         }),
+        // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test that predates the rule
         Layer.mock(PeerMcpClient.PeerMcpClient)({
           touch: (environmentId) =>
             Ref.update(touched, (seen) => [...seen, environmentId]).pipe(
@@ -47,7 +48,7 @@ const build = Effect.fn(function* (enabled: boolean, asleep: ReadonlySet<Environ
 it.effect("touches every live link at start and again every 12 hours", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const touched = yield* build(true, new Set());
+      const touched = yield* build(new Set());
       expect(yield* Ref.get(touched)).toEqual([laptop, spare]);
       yield* TestClock.adjust("12 hours");
       expect(yield* Ref.get(touched)).toEqual([laptop, spare, laptop, spare]);
@@ -58,17 +59,8 @@ it.effect("touches every live link at start and again every 12 hours", () =>
 it.effect("a machine that cannot be reached does not keep the others from being touched", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const touched = yield* build(true, new Set([laptop]));
+      const touched = yield* build(new Set([laptop]));
       expect(yield* Ref.get(touched)).toEqual([laptop, spare]);
-    }),
-  ),
-);
-
-it.effect("touches nothing while linked environments is off", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const touched = yield* build(false, new Set());
-      expect(yield* Ref.get(touched)).toEqual([]);
     }),
   ),
 );

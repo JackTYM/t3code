@@ -2,7 +2,6 @@
 import * as NodeCrypto from "node:crypto";
 
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -208,9 +207,7 @@ export const downloadInstaller = Effect.fn("desktop.fullUpdate.downloadInstaller
 
   // The scope aborts the fetch on success, failure, and interrupt alike.
   yield* Effect.scoped(transfer).pipe(
-    Effect.onExit((exit) =>
-      Exit.isSuccess(exit) ? Effect.void : fs.remove(partPath, { force: true }).pipe(Effect.ignore),
-    ),
+    Effect.onError(() => fs.remove(partPath, { force: true }).pipe(Effect.ignore)),
   );
 });
 

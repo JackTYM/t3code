@@ -84,6 +84,7 @@ import * as Deferred from "effect/Deferred";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
@@ -2365,6 +2366,7 @@ it.effect("a scratch folder whose Git check recovers after the snapshot reaches 
         scratchRoot: Effect.succeedNone,
         settledScratchRoot: Deferred.await(gitAnswers).pipe(Effect.as(Option.some("/t3/scratch"))),
         namedProjectsRoot: Effect.succeed(process.cwd()),
+        homeRoot: "/unused-home",
       }),
       Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
       Layer.mock(ServerEnvironment.ServerEnvironment)({
@@ -5213,6 +5215,11 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
   const sql = yield* SqlClient.SqlClient;
   const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
   const scopes = [AuthOrchestrationReadScope];
+  const projectionError = (cause: unknown) =>
+    new Orchestrator.OrchestratorProjectionError({
+      threadId: ThreadId.make("thread:shell"),
+      cause,
+    });
   const services = Layer.mergeAll(
     layerUnusedConfigRpcServices,
     Layer.fresh(layerConfigSources),
@@ -5229,16 +5236,18 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
     Layer.mock(ServerEnvironment.ServerEnvironment)({}),
     Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
     Layer.mock(ThreadManagement.ThreadManagementService)({
-      readShellSnapshot: (options) => {
-        const projectionError = (cause: unknown) =>
-          new Orchestrator.OrchestratorProjectionError({
-            threadId: ThreadId.make("thread:shell"),
-            cause,
-          });
-        return projections
+      readShellSnapshot: (options) =>
+        projections
           .readShellSnapshot(options)
-          .pipe(Effect.mapError(projectionError), Effect.map(Effect.mapError(projectionError)));
-      },
+          .pipe(Effect.mapError(projectionError), Effect.map(Effect.mapError(projectionError))),
+    }),
+    Layer.mock(TaskFolders.TaskFolders)({
+      worktreeThreadIds: (worktreePath) =>
+        projections.getThreadWorktreePaths({ includeArchived: true }).pipe(
+          Effect.orDie,
+          Effect.flatMap((bindings) => TaskFolders.findWorktreeThreadIds(bindings, worktreePath)),
+          Effect.provide(NodeServices.layer),
+        ),
     }),
     Layer.succeed(OrchestrationEventStore.OrchestrationEventStore, applicationEvents),
     Layer.succeed(SqlClient.SqlClient, sql),
@@ -5441,6 +5450,34 @@ it.effect("getWorktreeThreadIds returns both active and archived threads owning 
     );
     assert.deepEqual(archivedOnlyResult.threadIds, [archivedOnlyOwnerId]);
   }).pipe(Effect.provide(Layer.fresh(layerOmittableShellTest)), Effect.scoped),
+);
+
+it.effect("getWorktreeThreadIds finds a thread that stores a symlink alias of the worktree", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const tmp = yield* fileSystem.makeTempDirectoryScoped();
+    const worktree = `${tmp}/feature`;
+    const alias = `${tmp}/feature-alias`;
+    yield* fileSystem.makeDirectory(worktree);
+    yield* fileSystem.symlink(worktree, alias);
+    const aliasOwnerId = ThreadId.make("thread:worktree-alias-owner");
+    yield* seedOmittableShellThread({
+      id: aliasOwnerId,
+      projectId: ProjectId.make("project:worktree-alias"),
+      instanceId: ProviderInstanceId.make("codex-worktree-alias-instance"),
+      worktreePath: alias,
+      archived: true,
+    });
+
+    const call = yield* makeOmittableShellWireCaller();
+    const result = yield* decodeWireWorktreeThreadIds(
+      yield* call(ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds, { worktreePath: worktree }),
+    );
+    assert.deepEqual(result.threadIds, [aliasOwnerId]);
+  }).pipe(
+    Effect.provide(Layer.mergeAll(Layer.fresh(layerOmittableShellTest), NodeServices.layer)),
+    Effect.scoped,
+  ),
 );
 
 const serverConfigEventJsonCodec = Schema.toCodecJson(ServerConfigStreamEvent);
@@ -6555,6 +6592,7 @@ it.effect(
         Layer.mock(DirectEndpoints.DirectEndpoints)({}),
         Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
           namedProjectsRoot: Effect.succeed("/unused"),
+          homeRoot: "/unused-home",
         }),
         Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
         Layer.mock(ServerEnvironment.ServerEnvironment)({}),
@@ -6839,6 +6877,7 @@ it.effect(
         Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
           scratchRoot: Effect.succeedNone,
           namedProjectsRoot: Effect.succeed("/unused"),
+          homeRoot: "/unused-home",
         }),
         Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
         Layer.mock(ServerEnvironment.ServerEnvironment)({
@@ -7034,6 +7073,7 @@ it.effect("vcs.refreshStatus omits the full status payload when omitResult is tr
       Layer.mock(DirectEndpoints.DirectEndpoints)({}),
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
         namedProjectsRoot: Effect.succeed("/unused"),
+        homeRoot: "/unused-home",
       }),
       Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
       Layer.mock(ServerEnvironment.ServerEnvironment)({}),

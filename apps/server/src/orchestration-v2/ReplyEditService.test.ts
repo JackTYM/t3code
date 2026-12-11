@@ -293,8 +293,10 @@ describe("ReplyEditService", () => {
             selectedItem,
           );
         }).pipe(
+          // The harness runs the real runtime layer, with a ReplyEditService over its own
+          // ServerConfig. Layers memoize by reference, so a fresh one is needed to read this one's.
           Effect.provide(
-            ReplyEditService.layer.pipe(
+            Layer.fresh(ReplyEditService.layer).pipe(
               Layer.provideMerge(ProviderReplayHarness.layerWithRegistry(scenario, registry, {})),
               Layer.provideMerge(
                 Layer.mergeAll(
@@ -377,6 +379,7 @@ describe("ReplyEditService gating", () => {
         ReplyEditService.layer.pipe(
           Layer.provide(
             Layer.mergeAll(
+              // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test that predates the rule
               Layer.mock(Orchestrator.OrchestratorV2)({
                 getThreadRecords: () => Effect.succeed(projection),
                 dispatch: () => Effect.die("a refused edit must not record anything"),
@@ -391,6 +394,7 @@ describe("ReplyEditService gating", () => {
                   ...(editAssistantText === undefined ? {} : { editAssistantText }),
                 } as ProviderAdapter.ProviderAdapterV2["Service"],
               ]),
+              // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test that predates the rule
               Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),
               ThreadCommandExecutor.layer,
               NodeCrypto.layer,

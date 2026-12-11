@@ -165,6 +165,9 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
       ? undefined
       : yield* requests.sessions.findApprovalRequest(requests.thread.threadId, input.message);
   const reusable = open?.state === input.state && open.approved === undefined ? open.id : undefined;
+  if (requests !== undefined && sent?.id !== undefined && sent.id !== reusable) {
+    yield* requests.sessions.forgetApprovalRequest(requests.thread.threadId, sent.id);
+  }
   const recorded = reusable ?? (yield* record);
   yield* Ref.set(
     pending.request,
