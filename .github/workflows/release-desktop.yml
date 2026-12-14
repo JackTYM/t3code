@@ -290,6 +290,12 @@ jobs:
             mv "$client/vite-manifest.release.json" "$client/.vite/manifest.json"
           fi
 
+      # Newer Windows images ship no unzip in Git Bash, and install-action needs it.
+      - name: Install unzip for cargo-xwin
+        if: inputs.platform == 'win' && runner.os == 'Windows' && steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: command -v unzip >/dev/null 2>&1 || choco install unzip -y --no-progress
+
       - name: Install cargo-xwin
         if: inputs.platform == 'win' && steps.resource_monitor_cache.outputs.cache-hit != 'true'
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
