@@ -3,6 +3,7 @@
  * matched against recorded requests, and recorded SSE frames feed the
  * session's event stream through the real frame decoder.
  */
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -26,7 +27,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
+import type { OrchestratorV2ProviderReplayHarness } from "../../../testkit/ProviderReplayHarness.ts";
 import { makeClaudeCloudAdapterV2 } from "./ClaudeCloudAdapterV2.ts";
 
 export const CLAUDE_CLOUD_PROVIDER_KIND = "claudeCloud";
@@ -245,7 +246,7 @@ export const ClaudeCloudOrchestratorReplayHarness: OrchestratorV2ProviderReplayH
               }),
             ];
           }),
-        ).pipe(Layer.provide(IdAllocator.layer));
+        ).pipe(Layer.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom))));
       }),
     ),
 };

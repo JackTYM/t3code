@@ -4,6 +4,7 @@
  *
  *   node scripts/record-claude-cloud-replay-fixture.ts --scenario claude_cloud_simple
  */
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   type ProviderReplayEntry,
@@ -41,8 +42,8 @@ import {
   CLAUDE_CLOUD_REPLAY_ANY,
 } from "../src/orchestration-v2/Adapters/ClaudeCloudAdapterV2.testkit.ts";
 import { makeClaudeCloudAdapterV2 } from "../src/orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
-import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
-import { CLAUDE_CLOUD_MODEL_SELECTION } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
+import { ORCHESTRATOR_REPLAY_FIXTURES } from "../testkit/fixtures/index.ts";
+import { CLAUDE_CLOUD_MODEL_SELECTION } from "../testkit/fixtures/shared.ts";
 
 const REPLAY_SESSION_ID = "cse_replay";
 const JsonString = Schema.fromJsonString(Schema.Unknown);
@@ -259,11 +260,7 @@ const program = Effect.gen(function* () {
     decodeJson(encodeJson(value).split(sessionId).join(REPLAY_SESSION_ID));
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const directory = path.join(
-    import.meta.dirname,
-    "../src/orchestration-v2/testkit/fixtures",
-    fixture.name,
-  );
+  const directory = path.join(import.meta.dirname, "../testkit/fixtures", fixture.name);
   yield* fs.makeDirectory(directory, { recursive: true });
   const header = {
     type: "transcript_start",
@@ -285,6 +282,12 @@ const program = Effect.gen(function* () {
 });
 
 program.pipe(
-  Effect.provide(Layer.mergeAll(IdAllocator.layer, FetchHttpClient.layer, NodeServices.layer)),
+  Effect.provide(
+    Layer.mergeAll(
+      IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
+      FetchHttpClient.layer,
+      NodeServices.layer,
+    ),
+  ),
   Effect.runPromise,
 );

@@ -899,12 +899,10 @@ const checkGit = (args: ReadonlyArray<string>): Checked => {
     const equals = arg.indexOf("=");
     const name = equals === -1 ? arg : arg.slice(0, equals);
     if (subcommand === "rev-parse") {
-      if (
-        !(
-          GIT_REV_PARSE_FLAGS.has(name) &&
-          (equals === -1 || /^--(short=\d{1,2}|abbrev-ref=(strict|loose))$/.test(arg))
-        )
-      ) {
+      if (!(
+        GIT_REV_PARSE_FLAGS.has(name) &&
+        (equals === -1 || /^--(short=\d{1,2}|abbrev-ref=(strict|loose))$/.test(arg))
+      )) {
         reject("git rev-parse: option");
       }
       continue;

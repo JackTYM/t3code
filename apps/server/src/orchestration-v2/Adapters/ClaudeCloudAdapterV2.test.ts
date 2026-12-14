@@ -1,3 +1,5 @@
+import * as Layer from "effect/Layer";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
   MessageId,
@@ -318,7 +320,7 @@ const sentUserEvent = Effect.fnUntraced(function* (fake: FakeApi) {
 
 const terminalOf = (harness: Harness) => harness.takeEvent("turn.terminal");
 
-const testLayer = IdAllocator.layer;
+const testLayer = IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom));
 const isEnsureThreadError = Schema.is(ProviderAdapter.ProviderAdapterEnsureThreadError);
 
 describe("ClaudeCloudAdapterV2", () => {

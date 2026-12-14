@@ -28,12 +28,12 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ReplyEditService from "./ReplyEditService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
-import { provideDeterministicTestRuntime } from "./testkit/DeterministicRuntime.ts";
-import { CLAUDE_MODEL_SELECTION, materializeFixtureInput } from "./testkit/fixtures/shared.ts";
-import { simpleInput } from "./testkit/fixtures/simple/input.ts";
-import { runOrchestratorV2Scenario } from "./testkit/OrchestratorScenario.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import { materializeReplayTranscriptRuntimeInstructions } from "./testkit/ReplayRuntimeInstructions.ts";
+import { provideDeterministicTestRuntime } from "../../testkit/DeterministicRuntime.ts";
+import { CLAUDE_MODEL_SELECTION, materializeFixtureInput } from "../../testkit/fixtures/shared.ts";
+import { simpleInput } from "../../testkit/fixtures/simple/input.ts";
+import { runOrchestratorV2Scenario } from "../../testkit/OrchestratorScenario.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import { materializeReplayTranscriptRuntimeInstructions } from "../../testkit/ReplayRuntimeInstructions.ts";
 
 const { planReplyEdit } = ReplyEditService;
 
@@ -96,7 +96,7 @@ describe("planReplyEdit", () => {
 
 const readSimpleClaudeFixture = Effect.fn("readSimpleClaudeFixture")(function* () {
   return yield* readProviderReplayTranscript(
-    new URL("./testkit/fixtures/simple/claude_transcript.ndjson", import.meta.url),
+    new URL("../../testkit/fixtures/simple/claude_transcript.ndjson", import.meta.url),
   );
 }, Effect.provide(NodeServices.layer));
 
@@ -126,7 +126,10 @@ describe("ReplyEditService", () => {
           fixtureInput: simpleInput(),
           driver: ProviderDriverKind.make("claudeAgent"),
           modelSelection: CLAUDE_MODEL_SELECTION,
-        }).pipe(Effect.provide(IdAllocator.layer), provideDeterministicTestRuntime);
+        }).pipe(
+          Effect.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom))),
+          provideDeterministicTestRuntime,
+        );
         const scenario = {
           name: "reply-edit",
           transcript,
