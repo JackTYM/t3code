@@ -68,7 +68,7 @@ import {
   type ClaudeNativeToolInput,
   type ClaudeNativeToolOutput,
   type ClaudeToolClassification,
-} from "./ClaudeAdapterV2.ts";
+} from "./ClaudeAdapter.ts";
 
 const CLAUDE_CLOUD_PROVIDER = ProviderDriverKind.make("claudeCloud");
 const DEFAULT_TITLE = "T3 Code";
@@ -242,7 +242,7 @@ interface ToolState {
 interface CloudTurn {
   readonly kind: "turn";
   readonly eventId: string;
-  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly input: ProviderAdapter.ProviderAdapterTurnInput;
   readonly providerTurn: OrchestrationV2ProviderTurn;
   readonly ordinals: Map<string, number>;
   nextOrdinal: number;
@@ -351,7 +351,7 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("makeClaudeCloudAdapterV2")(fu
       },
     }));
 
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: options.instanceId,
     driver: CLAUDE_CLOUD_PROVIDER,
     getCapabilities: Effect.fn("ClaudeCloudAdapterV2.getCapabilities")(function () {
@@ -374,7 +374,7 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("makeClaudeCloudAdapterV2")(fu
       );
     }),
     openSession: Effect.fn("ClaudeCloudAdapterV2.openSession")(function* (
-      input: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+      input: ProviderAdapter.ProviderAdapterOpenSessionInput,
     ) {
       if (input.runtimePolicy.interactionMode === "plan") {
         return yield* protocolError("Claude Cloud does not support Plan mode");
@@ -394,8 +394,8 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("makeClaudeCloudAdapterV2")(fu
         lastError: null,
       };
       const events = yield* Queue.unbounded<
-        ProviderAdapter.ProviderAdapterV2Event,
-        ProviderAdapter.ProviderAdapterV2Error | Cause.Done
+        ProviderAdapter.ProviderAdapterEvent,
+        ProviderAdapter.ProviderAdapterError | Cause.Done
       >();
       // Frames, sends, and interrupts all touch the turn queue; one permit keeps
       // a turn in the queue before the worker can answer it.
@@ -407,7 +407,7 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("makeClaudeCloudAdapterV2")(fu
       let previousSessionGone = false;
       const notices: Array<string> = [];
 
-      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+      const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
 
       const updateSession = Effect.fnUntraced(function* (
@@ -984,7 +984,7 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("makeClaudeCloudAdapterV2")(fu
         return created.id;
       });
 
-      const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+      const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
         instanceId: options.instanceId,
         driver: CLAUDE_CLOUD_PROVIDER,
         providerSessionId: input.providerSessionId,
@@ -993,7 +993,7 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("makeClaudeCloudAdapterV2")(fu
         },
         events: Stream.fromQueue(events),
         ensureThread: Effect.fn("ClaudeCloudAdapterV2.ensureThread")(
-          function* (threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput) {
+          function* (threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput) {
             const existing = threadInput.existingProviderThread;
             if (existing?.nativeThreadRef?.nativeId != null) {
               return yield* runtime.resumeThread({
@@ -1105,7 +1105,7 @@ export const makeClaudeCloudAdapterV2 = Effect.fn("makeClaudeCloudAdapterV2")(fu
             ),
         ),
         startTurn: Effect.fn("ClaudeCloudAdapterV2.startTurn")(
-          function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
+          function* (turnInput: ProviderAdapter.ProviderAdapterTurnInput) {
             const startedAt = yield* DateTime.now;
             const syntheticNativeTurnId = `${turnInput.providerThread.id}:attempt:${turnInput.attemptId}`;
             const turn: CloudTurn = {

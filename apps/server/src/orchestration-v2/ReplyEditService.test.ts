@@ -22,7 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
-import { makeClaudeReplayHarnessWithEnvironment } from "./Adapters/ClaudeAdapterV2.testkit.ts";
+import { makeClaudeReplayHarnessWithEnvironment } from "./Adapters/ClaudeAdapter.testkit.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -369,7 +369,7 @@ describe("ReplyEditService gating", () => {
 
   const run = (
     projection: OrchestrationV2ThreadProjection,
-    editAssistantText: ProviderAdapter.ProviderAdapterV2["Service"]["editAssistantText"],
+    editAssistantText: ProviderAdapter.ProviderAdapter["Service"]["editAssistantText"],
   ) =>
     Effect.gen(function* () {
       const service = yield* ReplyEditService.ReplyEditService;
@@ -395,7 +395,7 @@ describe("ReplyEditService gating", () => {
                   planSelectionTransition: () => Effect.die("unused"),
                   openSession: () => Effect.die("unused"),
                   ...(editAssistantText === undefined ? {} : { editAssistantText }),
-                } as ProviderAdapter.ProviderAdapterV2["Service"],
+                } as ProviderAdapter.ProviderAdapter["Service"],
               ]),
               // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork-only test that predates the rule
               Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),

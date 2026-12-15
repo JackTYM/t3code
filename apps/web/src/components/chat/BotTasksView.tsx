@@ -13,11 +13,10 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT, plural, part } from "gt-react";
+import { T, useGT, plural, part, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
-import { m } from "~/i18n/messages";
 import { botFilesEnvironment } from "~/state/botFiles";
 import { useThreadShell } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
@@ -143,6 +142,7 @@ function TaskRow(props: {
 /** What the Bot is tracking, from its tasks.md. The user can tick a task done or reopen it. */
 export function BotTasksView(props: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
+  const m = useMessages();
   const canWrite = useAtomValue(
     botFilesEnvironment.setTaskStatus.permissionAtom(props.threadRef.environmentId),
   );

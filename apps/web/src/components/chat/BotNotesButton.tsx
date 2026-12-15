@@ -6,13 +6,12 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { BotFileKind, BotFilesReadResult, ScopedThreadRef } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { BotIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { useThreadGroupingActions } from "~/hooks/useThreadGroupingActions";
-import { m } from "~/i18n/messages";
 import { botFilesEnvironment } from "~/state/botFiles";
 import { useQuietThreadShell } from "~/state/entities";
 import {
@@ -44,6 +43,7 @@ function BotFilesForm(props: {
   canWrite: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const write = useAtomCommand(botFilesEnvironment.write, { reportFailure: false });
   const [saving, setSaving] = useState(false);
   const save = async (event: FormEvent<HTMLFormElement>) => {

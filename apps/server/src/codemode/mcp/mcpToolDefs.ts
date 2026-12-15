@@ -69,7 +69,7 @@ export function scriptDescription(tool: {
 }
 
 // The adapter does return a description, but its facade type does not declare one.
-type McpTool = ProviderAdapter.ProviderAdapterV2McpTool & { readonly description?: string };
+type McpTool = ProviderAdapter.ProviderAdapterMcpTool & { readonly description?: string };
 
 export interface McpServerSnapshot {
   readonly name: string;

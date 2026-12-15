@@ -19,7 +19,7 @@ import type {
   ThreadActionMenuState,
 } from "../components/threadActionMenu.logic";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
+import { mSource as m } from "gt-react";
 import { botFilesEnvironment } from "../state/botFiles";
 import { readThreadShells } from "../state/entities";
 import { useAtomCommand } from "../state/use-atom-command";

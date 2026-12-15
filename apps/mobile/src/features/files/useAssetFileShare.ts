@@ -3,8 +3,7 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { useGT } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef } from "react";
 
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
@@ -21,6 +20,7 @@ export interface AssetFileShareSource {
 /** Downloads a file the server can serve, then opens the system share sheet for it. */
 export function useAssetFileShare(environmentId: EnvironmentId | null) {
   const gt = useGT();
+  const m = useMessages();
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = Option.isSome(connection) ? connection.value.httpBaseUrl : null;
   const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, {

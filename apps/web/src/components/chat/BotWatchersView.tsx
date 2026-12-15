@@ -13,12 +13,11 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
 import { newMessageId } from "~/lib/utils";
-import { m } from "~/i18n/messages";
 import { botFilesEnvironment } from "~/state/botFiles";
 import { useThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
@@ -239,6 +238,7 @@ function WatcherCard(props: {
   secretGrants: ReadonlyArray<BotSecretGrant> | null;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const blockedReason = useBlockedReason();
   const intervalLabel = useIntervalLabel();
   const modeLabel = useModeLabel();

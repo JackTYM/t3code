@@ -5,10 +5,9 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { BotHeldAction, ScopedThreadRef } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
-import { m } from "~/i18n/messages";
 import { botFilesEnvironment } from "~/state/botFiles";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
@@ -17,6 +16,7 @@ import { toastManager } from "../ui/toast";
 
 function HeldAction(props: { threadRef: ScopedThreadRef; action: BotHeldAction }) {
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, threadId } = props.threadRef;
   const allow = useAtomCommand(botFilesEnvironment.holdAllow, { reportFailure: false });
   const reject = useAtomCommand(botFilesEnvironment.holdReject, { reportFailure: false });

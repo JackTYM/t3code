@@ -2,6 +2,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, McpServerStatus, ThreadId } from "@t3tools/contracts";
 import type { AsyncResult } from "effect/reactivity";
+import { mSource } from "gt-react";
 import { PlugIcon, RefreshCwIcon } from "lucide-react";
 
 import { mcpServerEnvironment } from "../../state/mcpServers";
@@ -46,7 +47,7 @@ export function McpServersPanel(props: {
       stackedThreadToast({
         type: "error",
         title,
-        description: formatEnvironmentQueryError(result.cause),
+        description: formatEnvironmentQueryError(result.cause, mSource),
       }),
     );
   };

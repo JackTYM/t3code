@@ -1,7 +1,5 @@
 import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
-import { msg } from "gt-react";
-
-import { m } from "../../i18n/messages";
+import { type M, msg } from "gt-react";
 
 import type { MarkdownFileLinkMeta } from "../../markdown-links";
 
@@ -19,10 +17,13 @@ export function hasMarkdownFilePrimaryAction(input: {
   );
 }
 
-export function markdownFileCopyMenuItems({
-  targetPath,
-  workspaceRelativePath,
-}: Pick<MarkdownFileLinkMeta, "targetPath" | "workspaceRelativePath">) {
+export function markdownFileCopyMenuItems(
+  {
+    targetPath,
+    workspaceRelativePath,
+  }: Pick<MarkdownFileLinkMeta, "targetPath" | "workspaceRelativePath">,
+  m: M,
+) {
   const items = [
     {
       id: "copy-full",

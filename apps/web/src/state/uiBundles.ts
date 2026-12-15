@@ -4,6 +4,7 @@ import { UiBundleError } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { mSource } from "gt-react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
@@ -16,7 +17,7 @@ const isUiBundleError = Schema.is(UiBundleError);
 
 export function uiBundleFailureMessage(cause: Cause.Cause<unknown>): string {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause));
-  return isUiBundleError(error) ? error.message : formatEnvironmentQueryError(cause);
+  return isUiBundleError(error) ? error.message : formatEnvironmentQueryError(cause, mSource);
 }
 
 /**

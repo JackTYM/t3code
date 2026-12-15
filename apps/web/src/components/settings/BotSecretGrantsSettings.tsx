@@ -14,10 +14,9 @@ import {
 } from "@t3tools/contracts";
 import { useLocation } from "@tanstack/react-router";
 import * as Redacted from "effect/Redacted";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
-import { m } from "~/i18n/messages";
 import { botFilesEnvironment } from "~/state/botFiles";
 import { useQuietThreadShells } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
@@ -74,6 +73,7 @@ const REFERENCE_PROBE = { value: { type: "reference" } };
 
 function useFailureToast() {
   const gt = useGT();
+  const m = useMessages();
   return (title: string, result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     toastManager.add({

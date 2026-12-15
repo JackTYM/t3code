@@ -57,7 +57,7 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(requestFailed)),
     );
     if (runtime === undefined) return unavailable("session-stopped");
-    const control: ProviderAdapter.ProviderAdapterV2McpServers | undefined = runtime.mcpServers;
+    const control: ProviderAdapter.ProviderAdapterMcpServers | undefined = runtime.mcpServers;
     if (control === undefined) return unavailable("provider-unsupported");
     return { control, providerThread } as const;
   });
@@ -82,9 +82,9 @@ const make = Effect.gen(function* () {
     input: { readonly threadId: ThreadId; readonly server: string },
     operation: Exclude<Operation, "list">,
     run: (
-      control: ProviderAdapter.ProviderAdapterV2McpServers,
+      control: ProviderAdapter.ProviderAdapterMcpServers,
       providerThread: OrchestrationV2ProviderThread,
-    ) => Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error>,
+    ) => Effect.Effect<void, ProviderAdapter.ProviderAdapterError>,
   ) {
     const fail = (reason: McpServerError["reason"], cause?: unknown) =>
       new McpServerError({

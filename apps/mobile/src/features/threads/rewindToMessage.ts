@@ -8,7 +8,7 @@ import {
 import type { RewindTarget } from "@t3tools/client-runtime/state/thread-rewind";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
-import { m } from "../../i18n/messages";
+import { mSource as m } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadFeedMessage } from "@t3tools/client-runtime/work-log/thread-feed";
 import { mergeComposerDraftContent } from "../../state/use-composer-drafts";

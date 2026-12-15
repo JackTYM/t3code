@@ -104,7 +104,7 @@ const layerProjectsMock = Layer.mock(ProjectService.ProjectService)({
 
 const layerFor = (
   run: (input: CodeModeRunInput) => ReturnType<CodeModeService["Service"]["run"]>,
-  threads: Layer.Layer<ThreadManagementService.ThreadManagementService> = McpToolAccessTestkit.liveThreadsLayer,
+  threads: typeof McpToolAccessTestkit.liveThreadsLayer = McpToolAccessTestkit.liveThreadsLayer,
 ) =>
   McpHttpServer.layerCodeModeTools.pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),

@@ -156,7 +156,7 @@ const program = Effect.gen(function* () {
     defaultCwd: process.cwd(),
     resolveRepoSource: () => Effect.succeed(null),
   });
-  const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
     runtimeMode: "full-access",
     interactionMode: "default",
     cwd: null,

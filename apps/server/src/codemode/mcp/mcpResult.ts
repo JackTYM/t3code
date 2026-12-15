@@ -59,7 +59,7 @@ const sameJson = (text: string, data: unknown) => {
 };
 
 export function normalizeMcpResult(
-  result: ProviderAdapter.ProviderAdapterV2McpCallToolResult,
+  result: ProviderAdapter.ProviderAdapterMcpCallToolResult,
   maxBytes: number,
 ): McpResultOutcome {
   const texts: Array<string> = [];

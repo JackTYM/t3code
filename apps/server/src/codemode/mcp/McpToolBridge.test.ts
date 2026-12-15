@@ -33,8 +33,8 @@ const echoTool = { name: "echo", inputSchema: { type: "object" } };
 interface Fake {
   readonly list?: () => ReadonlyArray<McpServerStatus>;
   readonly tools?: Readonly<Record<string, ReadonlyArray<unknown> | "fail">>;
-  readonly callTool?: ProviderAdapter.ProviderAdapterV2McpApps["callTool"];
-  readonly listTools?: ProviderAdapter.ProviderAdapterV2McpApps["listTools"];
+  readonly callTool?: ProviderAdapter.ProviderAdapterMcpApps["callTool"];
+  readonly listTools?: ProviderAdapter.ProviderAdapterMcpApps["listTools"];
   readonly runtime?: "none" | "no-apps" | "no-servers" | "live";
   readonly threadLookup?: "ok" | "fails";
   readonly onList?: () => void;
@@ -60,14 +60,14 @@ const makeBridge = (fake: Fake) => {
                 driver: "claudeAgent" as never,
               }),
             )
-          : Effect.succeed(tools as ReadonlyArray<ProviderAdapter.ProviderAdapterV2McpTool>);
+          : Effect.succeed(tools as ReadonlyArray<ProviderAdapter.ProviderAdapterMcpTool>);
       }),
     callTool: fake.callTool ?? (() => Effect.succeed({ content: [{ type: "text", text: "ok" }] })),
   };
   const runtime = {
     ...(runtimeKind === "no-servers" ? {} : { mcpServers: control }),
     ...(runtimeKind === "no-apps" ? {} : { mcpApps: apps }),
-  } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime;
   return McpToolBridge.layer.pipe(
     Layer.provide(
       Layer.mergeAll(

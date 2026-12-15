@@ -14,13 +14,12 @@ import {
   type EnvironmentId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { T, useGT, plural, part } from "gt-react";
+import { T, useGT, plural, part, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
-import { m } from "~/i18n/messages";
 import { botFilesEnvironment } from "~/state/botFiles";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { useEnvironmentQuery } from "~/state/query";
@@ -98,6 +97,7 @@ function useBlockedReason() {
 
 function useFailureToast() {
   const gt = useGT();
+  const m = useMessages();
   return (title: string, result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     toastManager.add({
@@ -111,9 +111,10 @@ function useFailureToast() {
 
 function CopyRow(props: { label: string; value: string }) {
   const gt = useGT();
+  const m = useMessages();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
-    onError: (error) => showAnchoredCopyErrorToast(buttonRef, error),
+    onError: (error) => showAnchoredCopyErrorToast(buttonRef, error, m),
     timeout: ANCHORED_COPY_TOAST_TIMEOUT_MS * 2,
   });
   return (

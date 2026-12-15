@@ -43,7 +43,7 @@ const DRIVER = ProviderDriverKind.make("claudeCloud");
 const INSTANCE_ID = ProviderInstanceId.make("claudeCloud");
 const THREAD_ID = ThreadId.make("thread-cloud-test");
 const SESSION_ID = ProviderSessionId.make("session-cloud-test");
-const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/workspace/project",
@@ -191,8 +191,8 @@ const makeHarness = Effect.fnUntraced(function* (
       runtimePolicy,
     })
     .pipe(Scope.provide(sessionScope));
-  const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
-  const allEvents: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+  const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
+  const allEvents: Array<ProviderAdapter.ProviderAdapterEvent> = [];
   yield* runtime.events.pipe(
     Stream.runForEach((next) =>
       Effect.sync(() => {
@@ -203,20 +203,20 @@ const makeHarness = Effect.fnUntraced(function* (
     Effect.forkIn(sessionScope),
   );
   const takeEvent = Effect.fnUntraced(function* <
-    T extends ProviderAdapter.ProviderAdapterV2Event["type"],
+    T extends ProviderAdapter.ProviderAdapterEvent["type"],
   >(
     type: T,
     predicate: (
-      event: Extract<ProviderAdapter.ProviderAdapterV2Event, { type: T }>,
+      event: Extract<ProviderAdapter.ProviderAdapterEvent, { type: T }>,
     ) => boolean = () => true,
   ) {
     while (true) {
       const next = yield* Queue.take(emitted);
       if (
         next.type === type &&
-        predicate(next as Extract<ProviderAdapter.ProviderAdapterV2Event, { type: T }>)
+        predicate(next as Extract<ProviderAdapter.ProviderAdapterEvent, { type: T }>)
       ) {
-        return next as Extract<ProviderAdapter.ProviderAdapterV2Event, { type: T }>;
+        return next as Extract<ProviderAdapter.ProviderAdapterEvent, { type: T }>;
       }
     }
   });
@@ -229,7 +229,7 @@ const turnInput = Effect.fnUntraced(function* (
   providerThread: OrchestrationV2ProviderThread,
   runOrdinal = 1,
   overrides: { readonly text?: string; readonly modelSelection?: ModelSelection } = {},
-): Effect.fn.Return<ProviderAdapter.ProviderAdapterV2TurnInput> {
+): Effect.fn.Return<ProviderAdapter.ProviderAdapterTurnInput> {
   const now = yield* DateTime.now;
   const modelSelection = overrides.modelSelection ?? selection();
   const appThread: OrchestrationV2AppThread = {

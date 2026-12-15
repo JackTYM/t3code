@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { claudeMcpCallErrorDetail } from "./claudeMcpCallError.ts";
-import { ClaudeAgentSdkQueryRunnerError } from "./ClaudeAdapterV2.ts";
+import { ClaudeAgentSdkQueryRunnerError } from "./ClaudeAdapter.ts";
 
 const FALLBACK = "Claude MCP tool call failed.";
 const failed = (cause: unknown) =>

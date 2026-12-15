@@ -34,7 +34,7 @@ const server = (name: string, state: McpServerState) => ({
 function makeLayer(input: {
   readonly sessionId?: ProviderSessionId | null;
   readonly live?: boolean;
-  readonly control?: ProviderAdapter.ProviderAdapterV2McpServers;
+  readonly control?: ProviderAdapter.ProviderAdapterMcpServers;
 }) {
   return SessionMcpServers.layer.pipe(
     Layer.provide(
@@ -66,7 +66,7 @@ function makeLayer(input: {
                       ? {}
                       : {
                           mcpServers: input.control,
-                        }) as ProviderAdapter.ProviderAdapterV2SessionRuntime,
+                        }) as ProviderAdapter.ProviderAdapterSessionRuntime,
                   ),
             ),
         }),
@@ -79,11 +79,11 @@ function makeLayer(input: {
 function makeControl(options: {
   readonly listed: McpServerList;
   readonly afterFailure?: McpServerList;
-  readonly reconnect?: Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error>;
+  readonly reconnect?: Effect.Effect<void, ProviderAdapter.ProviderAdapterError>;
 }) {
   const calls: Array<string> = [];
   let failed = false;
-  const control: ProviderAdapter.ProviderAdapterV2McpServers = {
+  const control: ProviderAdapter.ProviderAdapterMcpServers = {
     list: () =>
       Effect.sync(() => (failed && options.afterFailure ? options.afterFailure : options.listed)),
     reconnect: ({ server: name }) =>

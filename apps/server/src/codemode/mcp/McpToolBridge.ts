@@ -176,7 +176,7 @@ const make = Effect.gen(function* () {
                 ),
               ),
           }),
-          Effect.flatMap((result: ProviderAdapter.ProviderAdapterV2McpCallToolResult) => {
+          Effect.flatMap((result: ProviderAdapter.ProviderAdapterMcpCallToolResult) => {
             const outcome = normalizeMcpResult(result, MCP_SCRIPT_LIMITS.resultMaxBytes);
             return outcome.ok
               ? Effect.succeed(outcome.value)

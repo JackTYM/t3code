@@ -1075,7 +1075,7 @@ const protectedCases: ReadonlyArray<readonly [string, string]> = [
   ["apps/server/src/bots/BotMailService.ts", "apps/server/src/bots/**"],
   ["apps/server/src/orchestration-v2/RuntimePolicy.ts", "apps/server/src/orchestration-v2/**"],
   [
-    "apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts",
+    "apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts",
     "apps/server/src/orchestration-v2/**",
   ],
   ["apps/server/src/mcp/McpToolExposure.ts", "apps/server/src/mcp/**"],

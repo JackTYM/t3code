@@ -42,7 +42,7 @@ const githubTools = [
   { name: "create_issue", inputSchema: { type: "object" }, annotations: {} },
 ];
 
-type CallToolResult = ProviderAdapter.ProviderAdapterV2McpCallToolResult;
+type CallToolResult = ProviderAdapter.ProviderAdapterMcpCallToolResult;
 const text = (value: string): CallToolResult => ({ content: [{ type: "text", text: value }] });
 
 /**
@@ -84,7 +84,7 @@ const setup = Effect.fnUntraced(function* (options: {
         }),
     },
     mcpApps: apps,
-  } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime;
   const layer = McpToolBridge.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
