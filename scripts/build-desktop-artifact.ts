@@ -3691,6 +3691,25 @@ export const validateWindowsPackagedPayload = Effect.fn(
   }
 
   const fileCount = yield* countPayloadFiles(packagedAppDir);
+  {
+    const histogram = new Map<string, number>();
+    const pending = [packagedAppDir];
+    while (pending.length > 0) {
+      const directory = pending.pop();
+      if (directory === undefined) break;
+      for (const { name, type } of yield* fs.readDirectoryEntries(directory)) {
+        const entryPath = path.join(directory, name);
+        const kind = yield* resolveEntryType(fs, entryPath, type);
+        if (kind === "Directory") pending.push(entryPath);
+        else if (kind === "File") {
+          const key = path.relative(packagedAppDir, directory).split(path.sep).slice(0, 5).join("/");
+          histogram.set(key, (histogram.get(key) ?? 0) + 1);
+        }
+      }
+    }
+    const top = [...histogram].sort((l, r) => r[1] - l[1]).slice(0, 25);
+    yield* Effect.log(`[debug-payload] ${JSON.stringify(top)}`);
+  }
   if (fileCount > fileLimit) {
     return yield* new WindowsPackagedPayloadValidationError({
       reason: "file-limit-exceeded",
