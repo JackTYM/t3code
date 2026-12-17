@@ -6,6 +6,7 @@ import {
   isHomeThreadId,
   CommandId,
   type ThreadBotConfig,
+  TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   WORKTREE_SETUP_STAGE_ORDER,
   type ChatAttachment,
   type MessageId,
@@ -15,6 +16,7 @@ import {
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2WorkflowOrigin,
   type OrchestrationV2LinkOrigin,
+  type OrchestrationV2LinkedSender,
   type OrchestrationV2ProviderThreadNativeMetadata,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadLaunchInput,
@@ -99,6 +101,7 @@ export interface ThreadLaunchInitialMessage {
   readonly messageId?: MessageId;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
+  readonly linkedSender?: OrchestrationV2LinkedSender;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly context?: import("@t3tools/contracts").OrchestrationMessageContext | undefined;
@@ -306,7 +309,8 @@ export class ThreadLaunchService extends Context.Service<
     readonly isNonGitProject: (projectId: ProjectId) => Effect.Effect<boolean>;
     /**
      * The repositories a worktree child gets in a project with several: those of the task folder
-     * at `parentWorktreePath`, else the default choice. Fails when that leaves none of them.
+     * at `parentWorktreePath`, else every one, since an agent cannot choose them. Fails when that
+     * leaves none of them.
      */
     readonly childWorktreeRepositories: (input: {
       readonly projectId: ProjectId;
@@ -1665,6 +1669,9 @@ const make = Effect.gen(function* () {
               ...(input.initialMessage.senderThreadId === undefined
                 ? {}
                 : { senderThreadId: input.initialMessage.senderThreadId }),
+              ...(input.initialMessage.linkedSender === undefined
+                ? {}
+                : { linkedSender: input.initialMessage.linkedSender }),
               attachments: input.initialMessage.attachments,
               ...(input.initialMessage.context ? { context: input.initialMessage.context } : {}),
               ...(input.initialMessage.outputSchema === undefined
@@ -2046,13 +2053,25 @@ const make = Effect.gen(function* () {
         input.parentWorktreePath === null
           ? null
           : yield* taskFolders.find(input.parentWorktreePath);
-      const repositories = parentFolder?.repositories.map((repository) => ({
-        path: repository.repositoryPath,
-      }));
-      yield* TaskFolders.requireSomeRepository(
-        yield* taskFolders.plan({ projectId: input.projectId, repositories }),
-      );
-      return repositories;
+      if (parentFolder !== null) {
+        const repositories = parentFolder.repositories.map((repository) => ({
+          path: repository.repositoryPath,
+        }));
+        yield* TaskFolders.requireSomeRepository(
+          yield* taskFolders.plan({ projectId: input.projectId, repositories }),
+        );
+        return repositories;
+      }
+      // delegate_task cannot name repositories, so the agent cannot choose them for its child.
+      const plan = yield* taskFolders.plan({ projectId: input.projectId, uncapped: true });
+      yield* TaskFolders.requireSomeRepository(plan);
+      // Past the cap, the launch's own default selection would take none of them. A layout
+      // command picks its own checkouts from an empty selection, so it keeps that.
+      return plan !== null &&
+        !plan.laysOutFolder &&
+        plan.repositories.length > TASK_FOLDER_DEFAULT_REPOSITORIES_MAX
+        ? plan.repositories.map((repository) => ({ path: repository.path }))
+        : undefined;
     });
 
   return ThreadLaunchService.of({

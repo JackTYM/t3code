@@ -102,7 +102,7 @@ export interface ContextHandoffServiceV2Shape {
     readonly fromProviderInstanceId: ProviderInstanceId;
     readonly toProviderInstanceId: ProviderInstanceId;
     readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
-    readonly parentItems: ReadonlyArray<OrchestrationV2TurnItem>;
+    readonly parentItems: ReadonlyArray<string | OrchestrationV2TurnItem>;
     readonly createdAt: DateTime.Utc;
   }) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffServiceV2Error>;
 }
@@ -271,27 +271,45 @@ function makeForkDeltaSummary(input: {
 
 function historicalMessages(
   items: ReadonlyArray<ProviderSwitchHistoryItem>,
-  runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "status">> | undefined,
+  runs:
+    | ReadonlyArray<
+        Pick<
+          OrchestrationV2Run,
+          "id" | "status" | "usageLimitContinuationOfRunId" | "userMessageId"
+        >
+      >
+    | undefined,
 ) {
-  const runStatuses = new Map(runs?.map((run) => [run.id, run.status]));
+  const runsById = new Map(runs?.map((run) => [run.id, run]));
   return items.flatMap((item) => {
     if ("skipped" in item) return [];
-    const message = historicalMessage(limitCommandOutput(withReplySources(item)));
-    return message === null
-      ? []
-      : [
-          {
-            ...message,
-            ...(item.runId === null ? {} : { runStatus: runStatuses.get(item.runId) }),
-          },
-        ];
+    const message = historicalMessage(limitCommandOutput(withContextSources(item)));
+    if (message === null) return [];
+    const run = item.runId === null ? undefined : runsById.get(item.runId);
+    if (!run) return [message];
+    const usageLimitResume =
+      run.usageLimitContinuationOfRunId !== undefined &&
+      item.type === "user_message" &&
+      item.messageId === run.userMessageId;
+    return [
+      {
+        ...message,
+        runStatus: run.status,
+        ...(usageLimitResume ? { usageLimitResume: true } : {}),
+      },
+    ];
   });
 }
 
 /** A thread's history as a `full_thread_summary` handoff in plain text, for a new thread's prompt. */
 export function renderThreadSummaryHandoff(input: {
   readonly sourceThreadId: ThreadId;
-  readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "ordinal" | "status">>;
+  readonly runs: ReadonlyArray<
+    Pick<
+      OrchestrationV2Run,
+      "id" | "ordinal" | "status" | "usageLimitContinuationOfRunId" | "userMessageId"
+    >
+  >;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
   readonly budget: number;
 }): string {
@@ -308,6 +326,63 @@ export function renderThreadSummaryHandoff(input: {
 }
 
 const SIDE_CHAT_CONTEXT_MAX_CHARS = 8_000;
+
+const SIDE_CHAT_DIGEST_PAGE_SIZE = 32;
+
+/** The item types `summarizeDeltaItem` renders. */
+const SIDE_CHAT_DIGEST_TYPES = [
+  "user_message",
+  "assistant_message",
+  "command_execution",
+  "file_change",
+  "checkpoint",
+  "handoff",
+] as const satisfies ReadonlyArray<OrchestrationV2TurnItem["type"]>;
+
+export interface SideChatDigestLine {
+  readonly runId: RunId | null;
+  readonly line: string;
+}
+
+/**
+ * Digest lines for the visible parent items of `runIds`, oldest first. Reads newest first and
+ * stops once the lines fill the context cap, so parent history past the cap is never loaded.
+ */
+export const readSideChatDigest = Effect.fn("orchestrationV2.contextHandoff.readSideChatDigest")(
+  function* (
+    projectionStore: Pick<ProjectionStoreV2Shape, "getTurnItemTail">,
+    source: ForkHistorySource,
+    runIds: ReadonlyArray<RunId | null>,
+  ) {
+    const lines: Array<SideChatDigestLine> = [];
+    let size = 0;
+    let before: Pick<OrchestrationV2TurnItem, "ordinal" | "id"> | undefined;
+    while (true) {
+      const page = yield* projectionStore.getTurnItemTail(source.thread.id, {
+        runIds,
+        types: SIDE_CHAT_DIGEST_TYPES,
+        limit: SIDE_CHAT_DIGEST_PAGE_SIZE,
+        before,
+      });
+      for (const item of visibleConversationItems(source, page)) {
+        const line = summarizeDeltaItem(item);
+        if (line === null) continue;
+        // A truncated line is a V8 slice that keeps the item's whole text alive. The copy lets the
+        // page go, so large messages do not pile up across pages.
+        lines.push({
+          runId: item.runId,
+          line: Buffer.from(line, "utf16le").toString("utf16le"),
+        });
+        size += line.length + 1;
+        // The line that crosses the cap stays in, so the formatter still reports the truncation.
+        if (size >= SIDE_CHAT_CONTEXT_MAX_CHARS) return lines.reverse();
+      }
+      const oldest = page.at(-1);
+      if (oldest === undefined || page.length < SIDE_CHAT_DIGEST_PAGE_SIZE) return lines.reverse();
+      before = { ordinal: oldest.ordinal, id: oldest.id };
+    }
+  },
+);
 
 /** Oldest first; raw parent items are summarized only until the context cap is reached. */
 export function makeSideChatContext(input: {
@@ -405,28 +480,43 @@ function makeLegacyImportSummary(items: ReadonlyArray<OrchestrationV2TurnItem>):
   return [header, ...selected].join("\n\n");
 }
 
-function withReplySources(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
+function escapeHandoffJson(value: Record<string, string>): string {
+  return JSON.stringify(value)
+    .replaceAll("&", "\\u0026")
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e");
+}
+
+function withContextSources(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
   if (
     item.type !== "user_message" ||
-    !item.context?.records.some((record) => record.kind === "response")
+    !item.context?.records.some((record) => record.kind === "response" || record.kind === "thread")
   )
     return item;
 
   const referenced = new Set(
     collectComposerContextReferences(item.text)
-      .filter((ref) => ref.kind === "response")
-      .map((ref) => ref.contextId),
+      .filter((ref) => ref.kind === "response" || ref.kind === "thread")
+      .map((ref) => `${ref.kind}:${ref.contextId}`),
   );
+  if (referenced.size === 0) return item;
+
+  const emitted = new Set<string>();
   let text = item.text;
   for (const record of item.context.records) {
-    if (record.kind !== "response" || !("citation" in record) || !referenced.has(record.contextId))
-      continue;
-    const { threadId, environmentId } = record.citation;
-    const source = JSON.stringify({ threadId, environmentId, itemId: record.itemId })
-      .replaceAll("&", "\\u0026")
-      .replaceAll("<", "\\u003c")
-      .replaceAll(">", "\\u003e");
-    text += `\n[Reply ${record.contextId}: t3_thread_read(${source})]`;
+    const key = `${record.kind}:${record.contextId}`;
+    if (!referenced.has(key) || emitted.has(key)) continue;
+    if (record.kind === "response" && "citation" in record) {
+      const { threadId, environmentId } = record.citation;
+      const source = escapeHandoffJson({ threadId, environmentId, itemId: record.itemId });
+      text += `\n[Reply ${record.contextId}: t3_thread_read(${source})]`;
+      emitted.add(key);
+    } else if (record.kind === "thread" && "threadId" in record) {
+      const { threadId, environmentId } = record;
+      const source = escapeHandoffJson({ threadId, environmentId });
+      text += `\n[Thread ${record.contextId}: t3_thread_read(${source})]`;
+      emitted.add(key);
+    }
   }
   return text === item.text ? item : { ...item, text };
 }
@@ -540,7 +630,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         });
         const selected = selectHistory({
           messages: input.deltaItems.flatMap((item) => {
-            const message = historicalMessage(limitCommandOutput(withReplySources(item)));
+            const message = historicalMessage(limitCommandOutput(withContextSources(item)));
             return message === null ? [] : [message];
           }),
           coverage,

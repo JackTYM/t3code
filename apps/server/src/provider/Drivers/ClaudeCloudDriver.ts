@@ -121,7 +121,10 @@ export const ClaudeCloudDriver: ProviderDriver<ClaudeCloudSettings, ClaudeCloudD
       resolveRepoSource: (cwd) =>
         cwd === null || Option.isNone(repositoryIdentity)
           ? Effect.succeed(null)
-          : repositoryIdentity.value.resolve(cwd).pipe(Effect.map(githubRepoSourceFromIdentity)),
+          : repositoryIdentity.value.resolve(cwd).pipe(
+              Effect.map(githubRepoSourceFromIdentity),
+              Effect.orElseSucceed(() => null),
+            ),
     });
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
