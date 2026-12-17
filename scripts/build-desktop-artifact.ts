@@ -1080,8 +1080,9 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-// transcribe-cpp and audio-cpp ship their Windows runtime libraries as loose sidecars (143 files at last count).
-export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 160;
+// transcribe-cpp and audio-cpp ship their Windows runtime libraries as loose sidecars (143 files at last count),
+// and the prepared server compile cache adds one loose file per server chunk (246 at last count).
+export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 400;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {
