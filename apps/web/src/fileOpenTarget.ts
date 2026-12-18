@@ -5,8 +5,9 @@
  */
 import type { EnvironmentId, FileOpenTarget } from "@t3tools/contracts";
 
+import { isTerminalLinkActivation } from "@t3tools/terminal-ghostty/links";
+
 import type { RemoteOpenMode } from "./remoteOpen";
-import { isTerminalLinkActivation } from "./terminal-links";
 
 /**
  * `shell.openInEditor` acts on the machine hosting the server, so offer it only when the user

@@ -319,6 +319,7 @@ export const make = Effect.gen(function* () {
       serverBrowser: true,
       ...(uiBundlesEnabled ? { uiBundles: true } : {}),
       peerLinks: true,
+      threadHandoffBlocked: true,
       threadGroups: true,
       mcpModeLimitHeader: true,
       linkFence: true,

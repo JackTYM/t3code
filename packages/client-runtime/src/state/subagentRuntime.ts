@@ -136,6 +136,22 @@ function agentEndedAt(agent: AgentOrderKeys): string {
   return agent.completedAt ?? agent.updatedAt;
 }
 
+/** Follow-ups queued to one linked-environment thread are separate items but one subagent. */
+export function countLiveSubagentTurnItems(items: Iterable<OrchestrationV2TurnItem>): number {
+  let count = 0;
+  const remoteThreads = new Set<string>();
+  for (const item of items) {
+    if (item.type !== "subagent" || !isOrchestrationV2WorkActive(item.status)) continue;
+    if (item.remoteChild !== undefined) {
+      const key = `${item.remoteChild.environmentId}:${item.remoteChild.threadId}`;
+      if (remoteThreads.has(key)) continue;
+      remoteThreads.add(key);
+    }
+    count += 1;
+  }
+  return count;
+}
+
 /** A child can finish after another prompt. Only join a wake to a known launching turn. */
 export function createSubagentWakeMatcher() {
   const tasks = new Map<NodeId, RunId>();

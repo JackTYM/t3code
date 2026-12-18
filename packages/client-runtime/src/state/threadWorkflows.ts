@@ -1,7 +1,6 @@
 import {
   type ChatAttachment,
   isCompactionCommandMessage,
-  type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
 } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
@@ -264,7 +263,7 @@ export function queuedRunMoves(
 }
 
 export function canForkProjectedAssistantItem(input: {
-  readonly projectedItem: OrchestrationV2ProjectedTurnItem;
+  readonly projectedItem: Projection["visibleTurnItems"][number];
   readonly capabilities?: OrchestrationV2ProviderCapabilities | undefined;
 }): boolean {
   const item = input.projectedItem.item;
@@ -296,7 +295,7 @@ export interface AssistantReplyEditing {
  * feature, so those never offer it. The server still refuses an edit it cannot make safely.
  */
 export function resolveAssistantReplyEditing(input: {
-  readonly item: OrchestrationV2ProjectedTurnItem["item"];
+  readonly item: Projection["visibleTurnItems"][number]["item"];
   readonly providerSupportsReplyEditing: boolean | undefined;
   readonly threadBusy: boolean;
 }): AssistantReplyEditing {
