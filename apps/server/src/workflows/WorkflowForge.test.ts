@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-mock-soup-in-tests -- fork-only tests that predate the rule */
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -251,6 +252,7 @@ it.effect.each(["merge", "enable-auto-merge"] as const)(
         Layer.mergeAll(
           Layer.mock(IssueService.IssueService)({}),
           Layer.mock(PullRequestService.PullRequestService)({
+            pollsChecks: () => false,
             runAction: (input) =>
               Effect.sync(() => void calls.push(`${input.action}:${input.number}`)) as never,
             detail: (input) =>
@@ -296,6 +298,7 @@ it.effect("a step that cannot read the pull request does not merge it", () => {
       Layer.mergeAll(
         Layer.mock(IssueService.IssueService)({}),
         Layer.mock(PullRequestService.PullRequestService)({
+          pollsChecks: () => false,
           runAction: () => Effect.sync(() => void calls.push("ran")) as never,
           detail: () => Effect.fail({ _tag: "PullRequestUnavailableError" } as never),
         }),

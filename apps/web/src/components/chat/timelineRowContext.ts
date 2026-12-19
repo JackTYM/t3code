@@ -61,6 +61,7 @@ export interface TimelineRowSharedState {
   timestampFormat: TimestampFormat;
   routeThreadKey: string;
   threadRef: ScopedThreadRef | null;
+  readAloudEnabled: boolean;
   markdownCwd: string | undefined;
   onOpenMentionFile: (path: string, event: { metaKey: boolean; ctrlKey: boolean }) => void;
   resolvedTheme: "light" | "dark";

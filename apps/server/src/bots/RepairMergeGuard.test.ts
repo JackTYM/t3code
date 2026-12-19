@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-mock-soup-in-tests -- fork-only tests that predate the rule */
 import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
@@ -229,6 +230,7 @@ const makeScenario = (overrides: Partial<Scenario> = {}) => {
           getThreadShell: (threadId) => Effect.succeed((shells.get(threadId) ?? null) as never),
         }),
         Layer.mock(PullRequestService.PullRequestService)({
+          pollsChecks: () => false,
           addressedProject: () =>
             scenario.failing.includes("project") ? unavailable : Effect.succeed(project),
           invalidate: () =>
