@@ -1513,8 +1513,10 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("paragraph" as const)),
   ),
   agentFeedback: Schema.Struct({
-    mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
-  }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
+    mode: AgentFeedbackMode.pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed("on-request" as const)),
+    ),
+  }).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Labs beta: the agent works through one `execute_script` tool instead of its file and shell tools. */
   codeMode: Schema.Struct({
     enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),

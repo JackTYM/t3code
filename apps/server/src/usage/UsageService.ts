@@ -2731,7 +2731,8 @@ export const make = Effect.gen(function* () {
         model,
         inputCostPerToken: rate.inputCostPerToken,
         outputCostPerToken: rate.outputCostPerToken,
-        cacheReadCostPerToken: rate.cacheReadCostPerToken,
+        // A model with no cache-read price bills cached input at the input rate.
+        cacheReadCostPerToken: rate.cacheReadCostPerToken ?? rate.inputCostPerToken,
         cacheCreationCostPerToken: rate.cacheCreationCostPerToken,
       });
     }
