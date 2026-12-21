@@ -498,6 +498,12 @@ const migrationEntries = [
     "DeletedThreadWorktreeIndex",
     () => import("./Migrations/173_DeletedThreadWorktreeIndex.ts"),
   ],
+  [
+    174,
+    "PullRequestWatchCandidateIndex",
+    () => import("./Migrations/174_PullRequestWatchCandidateIndex.ts"),
+  ],
+  [175, "RemoteResultIndex", () => import("./Migrations/175_RemoteResultIndex.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

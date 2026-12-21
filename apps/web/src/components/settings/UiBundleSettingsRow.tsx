@@ -1,9 +1,10 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 import { useAtomValue } from "@effect/atom-react";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
+import { useMessages } from "gt-react";
 import { useState } from "react";
 
-import { formatRelativeTimeLabel } from "../../timestampFormat";
 import {
   uiBundleEnvironment,
   uiBundleFailureMessage,
@@ -26,6 +27,7 @@ export function UiBundleSettingsRow() {
   const apply = useAtomCommand(uiBundleEnvironment.apply, { reportFailure: false });
   const revert = useAtomCommand(uiBundleEnvironment.revert, { reportFailure: false });
   const [pending, setPending] = useState<Action | null>(null);
+  const messages = useMessages();
 
   if (environmentId === null || capabilities?.uiBundles !== true || state === null) return null;
   if (!state.enabled) return null;
@@ -95,7 +97,7 @@ export function UiBundleSettingsRow() {
             {" · "}
             {state.lastCheckedAt === null
               ? "never checked"
-              : `checked ${formatRelativeTimeLabel(state.lastCheckedAt)}`}
+              : `checked ${formatRelativeTimeLabel(state.lastCheckedAt, messages)}`}
           </span>
           {state.lastError === null ? null : <span className="block">{state.lastError}</span>}
           {state.incompatible === null ? null : (

@@ -6,6 +6,7 @@ import {
   ProjectId,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -16,6 +17,7 @@ import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useEnvironmentProviders } from "../../state/environments";
 import { useProjects } from "../../state/entities";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { homeFailure, type HomeFailure } from "../home/homeErrors";
@@ -24,7 +26,6 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { BotReviewerModelRow } from "./BotReviewerModelRow";
 import { BotSecretGrantsSettings } from "./BotSecretGrantsSettings";
-import { scheduledTaskDefaultModel } from "./scheduledTasksSettings.logic";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
 import {
@@ -82,11 +83,12 @@ function HomeSettingsContent({
   // Picked while Home is off, it is sent along when Home is turned on.
   const [picked, setPicked] = useState<ModelSelection | null>(null);
 
+  const managedPolicy = useManagedPolicy(environmentId);
   const instanceEntries = providerInstanceEntriesFor(providers, settings, null);
   const selection =
     picked ??
     home.modelSelection ??
-    scheduledTaskDefaultModel(settings, null, instanceEntries) ??
+    scheduledTaskDefaultModel({ settings, providers, managedPolicy }, null) ??
     null;
   const shownInstanceId =
     selection?.instanceId ?? instanceEntries[0]?.instanceId ?? ("" as ProviderInstanceId);

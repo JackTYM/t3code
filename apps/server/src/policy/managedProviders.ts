@@ -423,6 +423,12 @@ export function makeManagedProviders(
       botReviewerModelSelection: allowedSelection(settings, settings.botReviewerModelSelection)
         ? settings.botReviewerModelSelection
         : null,
+      speechPostProcessingModelSelection: allowedSelection(
+        settings,
+        settings.speechPostProcessingModelSelection,
+      )
+        ? settings.speechPostProcessingModelSelection
+        : null,
     };
     cache.set(settings, result);
     return result;
