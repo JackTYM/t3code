@@ -2,6 +2,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { joinPath } from "@t3tools/shared/fileLinks";
 import {
   isAbsolutePath,
+  isPosixAbsolutePath,
   isWindowsAbsolutePath,
   normalizeFileMetadataPath,
   workspaceRelativeFilePath,
@@ -24,8 +25,13 @@ type DiffFileClick = { readonly metaKey: boolean; readonly ctrlKey: boolean };
 function normalizedRelativePathSegments(
   filePath: string,
   windowsRoot: boolean,
+  allowDrivePrefix: boolean,
 ): ReadonlyArray<string> | null {
-  if (filePath.startsWith("/") || isWindowsAbsolutePath(filePath) || /^[a-zA-Z]:/.test(filePath)) {
+  if (
+    filePath.startsWith("/") ||
+    isWindowsAbsolutePath(filePath) ||
+    (!allowDrivePrefix && /^[a-zA-Z]:/.test(filePath))
+  ) {
     return null;
   }
 
@@ -67,15 +73,23 @@ export function resolveDiffPathForWorkspace(input: {
   const windowsRoot = [input.workspaceRoot, input.repositoryRoot].some(
     (root) => root !== undefined && isWindowsAbsolutePath(root),
   );
+  const allowDrivePrefix =
+    !windowsRoot && input.workspaceRoot !== undefined && isPosixAbsolutePath(input.workspaceRoot);
   // Claude and ACP tool-call diffs name files by absolute path.
   if (isAbsolutePath(input.filePath)) {
     const relativePath = workspaceRelativeFilePath(input.filePath, input.workspaceRoot);
     const segments =
-      relativePath === null ? null : normalizedRelativePathSegments(relativePath, windowsRoot);
+      relativePath === null
+        ? null
+        : normalizedRelativePathSegments(relativePath, windowsRoot, allowDrivePrefix);
     return segments ? segments.join("/") : null;
   }
 
-  const fileSegments = normalizedRelativePathSegments(input.filePath, windowsRoot);
+  const fileSegments = normalizedRelativePathSegments(
+    input.filePath,
+    windowsRoot,
+    allowDrivePrefix,
+  );
   if (!fileSegments) return null;
 
   const workspaceSegments = repositoryRelativeWorkspaceSegments(
