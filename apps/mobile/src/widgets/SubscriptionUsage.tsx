@@ -24,13 +24,15 @@ type UsageConfiguration = {
 };
 
 function SubscriptionUsage(
-  props: SubscriptionUsageProps,
+  publishedProps: Partial<SubscriptionUsageProps> | undefined,
   widgetEnvironment: WidgetEnvironment<UsageConfiguration> & {
     showsContainerBackground?: boolean;
   },
 ) {
   "widget";
   // The extension evaluates this function without the app's module scope.
+  // The embedded layout renders with no props before the app's first publish.
+  const props = publishedProps ?? {};
   const family = widgetEnvironment.widgetFamily;
   // Gallery snapshots can render an old timeline entry after it has expired.
   const now = Math.max(widgetEnvironment.date?.getTime() ?? 0, Date.now());
@@ -74,9 +76,9 @@ function SubscriptionUsage(
   };
   const providers = props.providers ?? [
     // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
-    { name: "Codex", detail: "Open T3 to connect", windows: [], expiresAt: 0 },
+    { name: "Codex", detail: "Open T3 to connect", windows: [], expiresAt: 0, totalWindows: 0 },
     // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
-    { name: "Claude", detail: "Open T3 to connect", windows: [], expiresAt: 0 },
+    { name: "Claude", detail: "Open T3 to connect", windows: [], expiresAt: 0, totalWindows: 0 },
   ];
   const columns = providers.map((provider) => {
     const stale = provider.windows.length > 0 && now >= provider.expiresAt;
@@ -318,4 +320,7 @@ function SubscriptionUsage(
   );
 }
 
-export default createWidget("SubscriptionUsage", SubscriptionUsage);
+export default createWidget<Partial<SubscriptionUsageProps>, UsageConfiguration>(
+  "SubscriptionUsage",
+  SubscriptionUsage,
+);

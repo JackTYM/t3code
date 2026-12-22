@@ -181,6 +181,8 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
             "systemExtraLarge",
             "accessoryRectangular",
           ],
+          // Without an embedded layout the widget stays blank until the app imports it and publishes.
+          initialLayout: "./src/widgets/SubscriptionUsage.tsx",
         },
         android: {
           minWidth: 250,
