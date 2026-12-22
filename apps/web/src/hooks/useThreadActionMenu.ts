@@ -40,7 +40,6 @@ import { popOutThread } from "../threadPopoutActions";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { deriveHasLiveSession } from "../session-logic";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
@@ -68,11 +67,6 @@ import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
 import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
-import {
-  isThreadGroupingAction,
-  threadGroupingMenuState,
-  useThreadGroupingActions,
-} from "./useThreadGroupingActions";
 
 function failureToast(title: string, error: unknown, m: M) {
   toastManager.add(
@@ -116,11 +110,7 @@ export function useThreadActionMenu(input: {
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
-  const stopThreadSession = useOrchestrationCommand(threadEnvironment.stopSession, {
-    reportFailure: false,
-  });
   const handleNewThread = useNewThreadHandler();
-  const groupingActions = useThreadGroupingActions();
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
@@ -177,7 +167,6 @@ export function useThreadActionMenu(input: {
         canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
         isRegeneratingTitle,
         isRunning: !threadRuntimeCanArchive(thread.runtime),
-        hasLiveSession: deriveHasLiveSession(thread.runtime),
         hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
         supports,
         snoozePresets,
@@ -186,7 +175,6 @@ export function useThreadActionMenu(input: {
         canContinueElsewhere:
           threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-        grouping: threadGroupingMenuState(thread),
         ...(shortcutLabel ? { shortcutLabel } : {}),
       },
       m,
@@ -240,10 +228,6 @@ export function useThreadActionMenu(input: {
           failureToast(title, squashAtomCommandFailure(result), m);
         }
       };
-      if (isThreadGroupingAction(action)) {
-        await groupingActions.run(action, threadRef);
-        return;
-      }
       switch (action) {
         case "group":
           openThreadGroupDialog({ kind: "add", threads: [thread] });
@@ -348,15 +332,6 @@ export function useThreadActionMenu(input: {
         }
         case "mark-unread":
           markThreadUnread(threadRef);
-          return;
-        case "stop-session":
-          // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-          await reportFailure("Failed to stop session", () =>
-            stopThreadSession({
-              environmentId: threadRef.environmentId,
-              input: { threadId: threadRef.threadId },
-            }),
-          );
           return;
         case "move-workspace":
           openThreadWorkspaceDialog(threadRef, "project");

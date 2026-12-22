@@ -2219,67 +2219,6 @@ it.effect.each([{ relationshipToParent: "subagent", subagent: true }] as const)(
         );
         assert.isDefined(token);
         assert.equal((yield* registry.resolve(token!))?.thread.subagent, subagent);
-        assert.equal((yield* registry.resolve(token!))?.thread.mailReader, false);
-        yield* manager.close(providerSessionId);
-      });
-
-      yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
-    }),
-);
-
-it.effect.each([
-  { marked: true, mailReader: true },
-  { marked: false, mailReader: false },
-] as const)(
-  "ProviderSessionManagerV2 restricts the credential only of a child created as a mail reader (marked: $marked)",
-  ({ marked, mailReader }) =>
-    Effect.gen(function* () {
-      const state = yield* Ref.make(emptyState);
-      const mcpConfigs = yield* Ref.make<
-        ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
-      >([]);
-      const effect = Effect.gen(function* () {
-        const eventSink = yield* EventSink.EventSinkV2;
-        const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
-        const registry = yield* McpSessionRegistry.McpSessionRegistry;
-        const now = yield* DateTime.now;
-        const threadId = ThreadId.make("thread-provider-session-manager-crew-child");
-        const parentThreadId = ThreadId.make("thread-provider-session-manager-crew-parent");
-        const providerSessionId = yield* idAllocator.allocate.providerSession({
-          providerInstanceId: modelSelection.instanceId,
-          threadId,
-        });
-        const parent = yield* makeThreadCreatedEvent({
-          idAllocator,
-          threadId: parentThreadId,
-          now,
-        });
-        const child = yield* makeThreadCreatedEvent({
-          idAllocator,
-          threadId,
-          now,
-          delegatedBy: parentThreadId,
-        });
-        yield* eventSink.write({
-          events: [
-            {
-              ...parent,
-              payload: { ...parent.payload, botConfig: { enabled: true, muteChildren: false } },
-            },
-            marked ? { ...child, payload: { ...child.payload, mailReader: true } } : child,
-          ],
-        });
-        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
-        const token = (yield* Ref.get(mcpConfigs))[0]?.authorizationHeader.replace(
-          /^Bearer\s+/,
-          "",
-        );
-        assert.isDefined(token);
-        const resolved = (yield* registry.resolve(token!))?.thread;
-        assert.equal(resolved?.subagent, true);
-        assert.equal(resolved?.bot, false);
-        assert.equal(resolved?.mailReader, mailReader);
         yield* manager.close(providerSessionId);
       });
 

@@ -22,7 +22,6 @@ import {
   parseGoalCommand,
   type ChatAttachment as ContractChatAttachment,
   type EnvironmentId,
-  isHomeThreadId,
   type KeybindingShortcut,
   type MessageId,
   type RunId,
@@ -36,7 +35,6 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   Clock3Icon,
-  HouseIcon,
   MessagesSquareIcon,
   PencilIcon,
   XIcon,
@@ -629,23 +627,16 @@ function QueuedMessage(props: {
           fitLabel: true,
           summary: taskTitle ?? summaryText.split(/\r?\n/, 1)[0] ?? "",
         }
-      : attribution === "agent" && senderRef !== null && isHomeThreadId(senderRef.threadId)
+      : attribution === "agent"
         ? {
-            icon: HouseIcon,
-            label: gt({ context: "sender of a message from the Home agent" })`Home`,
-            fitLabel: true,
+            icon: MessagesSquareIcon,
+            label:
+              senderTitle ||
+              gt({ context: "fallback name of the agent that sent a message" })`Agent`,
+            fitLabel: !senderTitle,
             summary: summaryText.split(/\r?\n/).find((line) => line.trim()) ?? "",
           }
-        : attribution === "agent"
-          ? {
-              icon: MessagesSquareIcon,
-              label:
-                senderTitle ||
-                gt({ context: "fallback name of the agent that sent a message" })`Agent`,
-              fitLabel: !senderTitle,
-              summary: summaryText.split(/\r?\n/).find((line) => line.trim()) ?? "",
-            }
-          : null;
+        : null;
   const bodyVisible = fold === null || expanded;
 
   return (

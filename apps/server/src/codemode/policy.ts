@@ -23,7 +23,7 @@ export const accessOf = (tool: CodeModeToolName): ToolAccess => {
 export interface PolicyContext {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
-  /** The sandbox cannot write at all (a Bot's mail reader). */
+  /** The sandbox cannot write at all. */
   readonly readOnlySandbox: boolean;
 }
 

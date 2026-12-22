@@ -226,52 +226,6 @@ import {
   ProviderUploadFeedbackInput,
   ProviderUploadFeedbackResult,
 } from "./provider.ts";
-import {
-  BotError,
-  BotFilesReadInput,
-  BotFilesReadResult,
-  BotFileWriteInput,
-  BotStartInput,
-  BotStartResult,
-  BotTaskSetStatusInput,
-  BotTasksReadInput,
-  BotTasksReadResult,
-} from "./bots.ts";
-import {
-  BotSecretGrantError,
-  BotSecretGrantListInput,
-  BotSecretGrantListResult,
-  BotSecretGrantRemoveInput,
-  BotSecretGrantSetHostsInput,
-  BotSecretGrantSetInput,
-} from "./botSecretGrants.ts";
-import {
-  BotWatcherDryRunInput,
-  BotWatcherError,
-  BotWatcherListInput,
-  BotWatcherListResult,
-  BotWatcherRun,
-  BotWatcherSetRunsOnInput,
-  BotWatcherTargetInput,
-} from "./botWatchers.ts";
-import {
-  BotHoldDecisionInput,
-  BotHoldError,
-  BotHoldListInput,
-  BotHoldListResult,
-} from "./botHolds.ts";
-import {
-  BotMailBackfillRequest,
-  BotMailBackfillStatus,
-  BotMailClearDroppedInput,
-  BotMailError,
-  BotMailForgetInput,
-  BotMailHookInput,
-  BotMailHookSetup,
-  BotMailSetMailboxesInput,
-  BotMailStatus,
-  BotMailStatusInput,
-} from "./botMailInbox.ts";
 import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance.ts";
 import {
   IssueCandidates,
@@ -510,13 +464,6 @@ import {
   UsageThreadCostsInput,
 } from "./usage.ts";
 import {
-  HomeEnableInput,
-  HomeError,
-  HomeSetModelInput,
-  HomeSetRepairProjectInput,
-  HomeThreadResult,
-} from "./home.ts";
-import {
   StorageCleanupReport,
   DatabaseReclaimError,
   DatabaseStorageStatus,
@@ -651,32 +598,6 @@ export const WS_METHODS = {
   uiBundlesApply: "uiBundles.apply",
   uiBundlesRevert: "uiBundles.revert",
   uiBundlesConfirmBoot: "uiBundles.confirmBoot",
-
-  botFilesRead: "bot.files.read",
-  botFilesWrite: "bot.files.write",
-  botTasksRead: "bot.tasks.read",
-  botTasksSetStatus: "bot.tasks.setStatus",
-  botStart: "bot.start",
-  botMailStatus: "botMail.status",
-  botMailSetMailboxes: "botMail.setMailboxes",
-  botMailForget: "botMail.forget",
-  botMailClearDropped: "botMail.clearDropped",
-  botMailBackfill: "botMail.backfill",
-  botMailCreateHook: "botMail.createHook",
-  botMailRotateHook: "botMail.rotateHook",
-  botWatcherList: "botWatcher.list",
-  botWatcherDryRun: "botWatcher.dryRun",
-  botWatcherSetRunsOn: "botWatcher.setRunsOn",
-  botWatcherPause: "botWatcher.pause",
-  botWatcherResume: "botWatcher.resume",
-  botWatcherRemove: "botWatcher.remove",
-  botSecretGrantList: "botSecretGrant.list",
-  botSecretGrantSet: "botSecretGrant.set",
-  botSecretGrantSetHosts: "botSecretGrant.setHosts",
-  botSecretGrantRemove: "botSecretGrant.remove",
-  botHoldList: "botHold.list",
-  botHoldAllow: "botHold.allow",
-  botHoldReject: "botHold.reject",
 
   providerUploadFeedback: "provider.uploadFeedback",
   providerMcpSignInStart: "provider.mcpSignIn.start",
@@ -839,12 +760,6 @@ export const WS_METHODS = {
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
-
-  homeEnable: "home.enable",
-  homeDisable: "home.disable",
-  homeReset: "home.reset",
-  homeSetModel: "home.setModel",
-  homeSetRepairProject: "home.setRepairProject",
 
   pullRequestsList: "pullRequests.list",
   pullRequestsListStats: "pullRequests.listStats",
@@ -2180,152 +2095,6 @@ const WsUiBundlesConfirmBootRpc = Rpc.make(WS_METHODS.uiBundlesConfirmBoot, {
   error: Schema.Union([UiBundleError, EnvironmentAuthorizationError]),
 });
 
-const WsBotFilesReadRpc = Rpc.make(WS_METHODS.botFilesRead, {
-  payload: BotFilesReadInput,
-  success: BotFilesReadResult,
-  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
-});
-
-const WsBotFilesWriteRpc = Rpc.make(WS_METHODS.botFilesWrite, {
-  payload: BotFileWriteInput,
-  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
-});
-
-const WsBotTasksReadRpc = Rpc.make(WS_METHODS.botTasksRead, {
-  payload: BotTasksReadInput,
-  success: BotTasksReadResult,
-  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
-});
-
-const WsBotTasksSetStatusRpc = Rpc.make(WS_METHODS.botTasksSetStatus, {
-  payload: BotTaskSetStatusInput,
-  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
-});
-
-const WsBotStartRpc = Rpc.make(WS_METHODS.botStart, {
-  payload: BotStartInput,
-  success: BotStartResult,
-  error: Schema.Union([BotError, EnvironmentAuthorizationError]),
-});
-
-const botMailFailure = Schema.Union([BotMailError, EnvironmentAuthorizationError]);
-
-const WsBotMailStatusRpc = Rpc.make(WS_METHODS.botMailStatus, {
-  payload: BotMailStatusInput,
-  success: BotMailStatus,
-  error: botMailFailure,
-});
-
-const WsBotMailSetMailboxesRpc = Rpc.make(WS_METHODS.botMailSetMailboxes, {
-  payload: BotMailSetMailboxesInput,
-  success: BotMailStatus,
-  error: botMailFailure,
-});
-
-const WsBotMailForgetRpc = Rpc.make(WS_METHODS.botMailForget, {
-  payload: BotMailForgetInput,
-  error: botMailFailure,
-});
-
-const WsBotMailClearDroppedRpc = Rpc.make(WS_METHODS.botMailClearDropped, {
-  payload: BotMailClearDroppedInput,
-  success: BotMailStatus,
-  error: botMailFailure,
-});
-
-const WsBotMailBackfillRpc = Rpc.make(WS_METHODS.botMailBackfill, {
-  payload: BotMailBackfillRequest,
-  success: BotMailBackfillStatus,
-  error: botMailFailure,
-});
-
-const WsBotMailCreateHookRpc = Rpc.make(WS_METHODS.botMailCreateHook, {
-  payload: BotMailHookInput,
-  success: BotMailHookSetup,
-  error: botMailFailure,
-});
-
-const WsBotMailRotateHookRpc = Rpc.make(WS_METHODS.botMailRotateHook, {
-  payload: BotMailHookInput,
-  success: BotMailHookSetup,
-  error: botMailFailure,
-});
-
-const botWatcherFailure = Schema.Union([BotWatcherError, EnvironmentAuthorizationError]);
-
-const WsBotWatcherListRpc = Rpc.make(WS_METHODS.botWatcherList, {
-  payload: BotWatcherListInput,
-  success: BotWatcherListResult,
-  error: botWatcherFailure,
-});
-
-const WsBotWatcherDryRunRpc = Rpc.make(WS_METHODS.botWatcherDryRun, {
-  payload: BotWatcherDryRunInput,
-  success: BotWatcherRun,
-  error: botWatcherFailure,
-});
-
-const WsBotWatcherSetRunsOnRpc = Rpc.make(WS_METHODS.botWatcherSetRunsOn, {
-  payload: BotWatcherSetRunsOnInput,
-  error: botWatcherFailure,
-});
-
-const WsBotWatcherPauseRpc = Rpc.make(WS_METHODS.botWatcherPause, {
-  payload: BotWatcherTargetInput,
-  error: botWatcherFailure,
-});
-
-const WsBotWatcherResumeRpc = Rpc.make(WS_METHODS.botWatcherResume, {
-  payload: BotWatcherTargetInput,
-  error: botWatcherFailure,
-});
-
-const WsBotWatcherRemoveRpc = Rpc.make(WS_METHODS.botWatcherRemove, {
-  payload: BotWatcherTargetInput,
-  error: botWatcherFailure,
-});
-
-const botSecretGrantFailure = Schema.Union([BotSecretGrantError, EnvironmentAuthorizationError]);
-
-const WsBotSecretGrantListRpc = Rpc.make(WS_METHODS.botSecretGrantList, {
-  payload: BotSecretGrantListInput,
-  success: BotSecretGrantListResult,
-  error: botSecretGrantFailure,
-});
-
-const WsBotSecretGrantSetRpc = Rpc.make(WS_METHODS.botSecretGrantSet, {
-  payload: BotSecretGrantSetInput,
-  error: botSecretGrantFailure,
-});
-
-const WsBotSecretGrantSetHostsRpc = Rpc.make(WS_METHODS.botSecretGrantSetHosts, {
-  payload: BotSecretGrantSetHostsInput,
-  error: botSecretGrantFailure,
-});
-
-const WsBotSecretGrantRemoveRpc = Rpc.make(WS_METHODS.botSecretGrantRemove, {
-  payload: BotSecretGrantRemoveInput,
-  error: botSecretGrantFailure,
-});
-
-const botHoldFailure = Schema.Union([BotHoldError, EnvironmentAuthorizationError]);
-
-const WsBotHoldListRpc = Rpc.make(WS_METHODS.botHoldList, {
-  payload: BotHoldListInput,
-  success: BotHoldListResult,
-  error: botHoldFailure,
-});
-
-const WsBotHoldAllowRpc = Rpc.make(WS_METHODS.botHoldAllow, {
-  payload: BotHoldDecisionInput,
-  error: botHoldFailure,
-});
-
-const WsBotHoldRejectRpc = Rpc.make(WS_METHODS.botHoldReject, {
-  payload: BotHoldDecisionInput,
-  error: botHoldFailure,
-});
-
 const WsProviderUploadFeedbackRpc = Rpc.make(WS_METHODS.providerUploadFeedback, {
   payload: ProviderUploadFeedbackInput,
   success: ProviderUploadFeedbackResult,
@@ -2947,35 +2716,6 @@ const WsWorkflowsCountsRpc = Rpc.make(WS_METHODS.workflowsCounts, {
   stream: true,
 });
 
-const HomeRpcError = Schema.Union([HomeError, EnvironmentAuthorizationError]);
-
-const WsHomeEnableRpc = Rpc.make(WS_METHODS.homeEnable, {
-  payload: HomeEnableInput,
-  success: HomeThreadResult,
-  error: HomeRpcError,
-});
-
-const WsHomeDisableRpc = Rpc.make(WS_METHODS.homeDisable, {
-  payload: Schema.Struct({}),
-  error: HomeRpcError,
-});
-
-const WsHomeResetRpc = Rpc.make(WS_METHODS.homeReset, {
-  payload: Schema.Struct({}),
-  success: HomeThreadResult,
-  error: HomeRpcError,
-});
-
-const WsHomeSetModelRpc = Rpc.make(WS_METHODS.homeSetModel, {
-  payload: HomeSetModelInput,
-  error: HomeRpcError,
-});
-
-const WsHomeSetRepairProjectRpc = Rpc.make(WS_METHODS.homeSetRepairProject, {
-  payload: HomeSetRepairProjectInput,
-  error: HomeRpcError,
-});
-
 const WsWorkflowsGetRpc = Rpc.make(WS_METHODS.workflowsGet, {
   payload: WorkflowRunGetInput,
   success: WorkflowRunDetail,
@@ -3231,11 +2971,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetUsageModelRatesRpc,
   WsServerGetUsageThreadCostsRpc,
   WsServerSignalProcessRpc,
-  WsHomeEnableRpc,
-  WsHomeDisableRpc,
-  WsHomeResetRpc,
-  WsHomeSetModelRpc,
-  WsHomeSetRepairProjectRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
   WsWorkflowsGetRpc,
@@ -3351,31 +3086,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsUiBundlesApplyRpc,
   WsUiBundlesRevertRpc,
   WsUiBundlesConfirmBootRpc,
-  WsBotFilesReadRpc,
-  WsBotFilesWriteRpc,
-  WsBotTasksReadRpc,
-  WsBotTasksSetStatusRpc,
-  WsBotStartRpc,
-  WsBotMailStatusRpc,
-  WsBotMailSetMailboxesRpc,
-  WsBotMailForgetRpc,
-  WsBotMailClearDroppedRpc,
-  WsBotMailBackfillRpc,
-  WsBotMailCreateHookRpc,
-  WsBotMailRotateHookRpc,
-  WsBotWatcherListRpc,
-  WsBotWatcherDryRunRpc,
-  WsBotWatcherSetRunsOnRpc,
-  WsBotWatcherPauseRpc,
-  WsBotWatcherResumeRpc,
-  WsBotWatcherRemoveRpc,
-  WsBotSecretGrantListRpc,
-  WsBotSecretGrantSetRpc,
-  WsBotSecretGrantSetHostsRpc,
-  WsBotSecretGrantRemoveRpc,
-  WsBotHoldListRpc,
-  WsBotHoldAllowRpc,
-  WsBotHoldRejectRpc,
   WsProviderUploadFeedbackRpc,
   WsProviderMcpSignInStartRpc,
   WsProviderMcpSignInCompleteRpc,

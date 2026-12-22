@@ -8,18 +8,12 @@ import {
   getThreadSortTimestamp,
   toSortableTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
-import {
-  isHomeThreadId,
-  type EnvironmentId,
-  type ProjectId,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ScopedProjectRef } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder } from "@t3tools/contracts/settings";
 import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
 
 import { orderItemsByPreferredIds } from "../components/Sidebar.logic";
-import { withoutHomeProjects } from "../components/sidebar/homeSidebar.logic";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
 import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../state/environments";
 import { useProjects } from "../state/entities";
@@ -37,16 +31,6 @@ interface ProjectSortRankEntry {
 type ProjectSortRanks = ReadonlyArray<ProjectSortRankEntry>;
 
 const EMPTY_PROJECT_SORT_RANKS_ATOM = Atom.make<ProjectSortRanks>([]);
-
-// Only Home's own thread decides which project to hide, so other thread changes leave the sidebar alone.
-const homeThreadsAtom = Atom.make((get) =>
-  get(environmentThreadShells.quietThreadShellsAtom).filter((thread) => isHomeThreadId(thread.id)),
-).pipe(
-  Atom.withEquality<ReturnType<typeof environmentThreadShells.quietThreadShellsAtom.read>>(
-    (previous, next) =>
-      previous.length === next.length && previous.every((thread, index) => thread === next[index]),
-  ),
-);
 
 function sameProjectSortRanks(previous: ProjectSortRanks, next: ProjectSortRanks): boolean {
   if (previous === next) return true;
@@ -182,7 +166,7 @@ export function sortLogicalProjectsByRanks<
 }
 
 export function useSidebarProjectGroups(excludedEnvironmentIds?: ReadonlySet<EnvironmentId>) {
-  const projects = withoutHomeProjects(useProjects(), useAtomValue(homeThreadsAtom));
+  const projects = useProjects();
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const sortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
   const ranks = useProjectSortRanks(sortOrder, "visible");

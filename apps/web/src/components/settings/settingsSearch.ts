@@ -33,7 +33,6 @@ export type SettingsPath =
   | "/settings/browser"
   | "/settings/devices"
   | "/settings/scheduled-tasks"
-  | "/settings/home"
   | "/settings/source-control"
   | "/settings/worktrees"
   | "/settings/connections"
@@ -118,7 +117,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
-  "/settings/home": msg("Home"),
   "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
@@ -169,7 +167,6 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/browser",
       "/settings/devices",
       "/settings/scheduled-tasks",
-      "/settings/home",
     ],
   },
   {
@@ -1344,20 +1341,6 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/scheduled-tasks",
   },
   {
-    id: "home",
-    title: msg("Home"),
-    to: "/settings/home",
-    searchTerms: [msg("coordinator agent across projects linked environments turn on off model")],
-  },
-  {
-    id: "bot-secret-grants",
-    title: msg("Bot secret grants"),
-    to: "/settings/home",
-    searchTerms: [
-      msg("bot watcher secrets tokens api keys hosts allow grant password 1password reference"),
-    ],
-  },
-  {
     id: "mcp-servers",
     title: msg("MCP servers"),
     to: "/settings/tools",
@@ -1820,7 +1803,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/access": "connections",
   "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
-  "/settings/home": null,
   "/settings/tools": null,
   "/settings/maintenance": null,
   "/settings/labs": null,

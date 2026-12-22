@@ -29,7 +29,6 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
-import * as BotService from "../../../bots/BotService.ts";
 import * as SessionMcpServers from "../../../mcpServers/SessionMcpServers.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -187,12 +186,7 @@ const ThreadConfigureTool = Tool.make("t3_thread_configure", {
     modelSelection: Schema.optional(OrchestratorMcpModelSelection),
   }),
   success: Schema.Union([threadConfiguration, OrchestrationV2DispatchCommandResult]),
-  // A Bot's change to its own model is remembered, so the server can give it back.
-  dependencies: [
-    ...commandTool.dependencies,
-    BotService.BotService,
-    ProviderRegistry.ProviderRegistry,
-  ],
+  dependencies: [...commandTool.dependencies, ProviderRegistry.ProviderRegistry],
 }).annotate(Tool.Destructive, true);
 
 const ThreadTransferTool = Tool.make("t3_thread_transfer", {

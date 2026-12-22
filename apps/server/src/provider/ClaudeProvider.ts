@@ -76,7 +76,6 @@ import {
   type ClaudeModelCatalog,
   claudeReportedModels,
   formatClaudeVersionUpgradeMessage,
-  listUngatedClaudeModels,
   resolveClaudeModelsForVersion,
   resolveClaudeUpdateRequiredModels,
   withUltracodeToggle,
@@ -776,11 +775,6 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   /** Shared with the adapter so turn events reuse the scoped-bucket names this probe saw. */
   scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames>,
   resolveResetCredits?: (version: string) => Effect.Effect<ServerProviderResetCredits | undefined>,
-  /**
-   * Model ids the signed-in account may use, for models the CLI does not list
-   * itself. Omitted when this instance's sign-in cannot be checked.
-   */
-  resolveAccountModelIds?: Effect.Effect<ReadonlySet<string>>,
 ): Effect.fn.Return<
   ServerProviderDraft,
   never,
@@ -789,7 +783,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   const resolvedEnvironment = environment ?? process.env;
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const allModels = claudeProviderModels(
-    listUngatedClaudeModels(modelCatalog),
+    modelCatalog.models.map((entry) => entry.model),
     claudeSettings.customModels,
   );
 
@@ -896,8 +890,6 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     probeResult && Result.isSuccess(probeResult) ? probeResult.success : undefined;
   const probeFailure =
     probeResult && Result.isFailure(probeResult) ? probeResult.failure : undefined;
-  // After the capabilities probe, which refreshes an expiring login as it starts.
-  const accountModelIds = resolveAccountModelIds ? yield* resolveAccountModelIds : undefined;
   const { models: reportedModels, hasNonCatalogModels } = claudeReportedModels(
     modelCatalog,
     claudeSettings.customModels,
@@ -906,10 +898,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   const models = capClaudeCatalogEffort(
     modelCatalog,
     claudeProviderModels(
-      [
-        ...resolveClaudeModelsForVersion(modelCatalog, parsedVersion, accountModelIds),
-        ...reportedModels,
-      ],
+      [...resolveClaudeModelsForVersion(modelCatalog, parsedVersion), ...reportedModels],
       claudeSettings.customModels,
     ),
     capabilities?.effortCapSources ?? [],
@@ -1043,7 +1032,7 @@ export const makePendingClaudeProvider = Effect.fn("ClaudeProvider.makePendingCl
   ): Effect.fn.Return<ServerProviderDraft> {
     const checkedAt = yield* nowIso;
     const models = claudeProviderModels(
-      listUngatedClaudeModels(modelCatalog),
+      modelCatalog.models.map((entry) => entry.model),
       claudeSettings.customModels,
     );
 

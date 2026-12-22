@@ -292,7 +292,7 @@ export const make = Effect.fn("CodeModeService.make")(function* (
       Effect.catch(() => Ref.get(lastModes)),
     );
 
-    // The adapter keeps this tool off in a read-only sandbox (and a Bot's mail reader never lists it).
+    // The adapter keeps this tool off in a read-only sandbox.
     const bridge = yield* makePermissionBridge({
       approver: run.approver,
       currentModes,

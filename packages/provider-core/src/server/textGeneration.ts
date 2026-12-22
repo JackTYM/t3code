@@ -121,45 +121,10 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
-export interface WatcherReviewInput {
-  cwd: string;
-  name: string;
-  purpose: string;
-  runtime: "node" | "sh";
-  /** Absent means a watcher. A tool is called on demand, so it has no `mode` or `intervalSeconds`. */
-  kind?: "watch" | "tool" | undefined;
-  /** A tool only: how the assistant says it will call it. */
-  usage?: string | undefined;
-  mode?: "health" | "events" | undefined;
-  intervalSeconds?: number | undefined;
-  /** The regular expression the script's healthy output must match, when it has one. */
-  expect?: string | undefined;
-  /** Names of the granted secrets the script receives, and the hosts they may go to; never values. */
-  secrets?: ReadonlyArray<string> | undefined;
-  hosts?: ReadonlyArray<string> | undefined;
-  /** A watcher only: the tools the server runs before the script, with their fixed arguments. */
-  tools?: ReadonlyArray<{ name: string; args: ReadonlyArray<string> }> | undefined;
-  source: string;
-  previousSource?: string | undefined;
-  /** Names the review's data markers; random per call, so a script cannot quote them. */
-  tag: string;
-  modelSelection: ModelSelection;
-  projectId?: ProjectId | null | undefined;
-}
-
-export interface WatcherReviewResult {
-  verdict: "approve" | "reject";
-  reason: string;
-}
-
 export interface ProviderTextGeneration {
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;
-
-  readonly reviewWatcher: (
-    input: WatcherReviewInput,
-  ) => Effect.Effect<WatcherReviewResult, TextGenerationError>;
 
   readonly generateCommitMessage: (
     input: CommitMessageGenerationInput,

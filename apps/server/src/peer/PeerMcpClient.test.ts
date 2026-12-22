@@ -1,6 +1,5 @@
 import { NodeHttpServer } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { PeerLinkError } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -360,7 +359,6 @@ it.effect("bounds the session handshake, not a tool call that waits longer", () 
       expect(yield* Fiber.join(stalled)).toMatchObject({
         code: "orchestration_error",
         message: PeerMcpClient.transportFailure.sessionNotStarted.message,
-        unreachable: true,
       });
     }
 
@@ -369,22 +367,6 @@ it.effect("bounds the session handshake, not a tool call that waits longer", () 
     yield* TestClock.adjust(Duration.minutes(1));
     yield* Deferred.succeed(answer, undefined);
     expect(yield* Fiber.join(waiting)).toEqual({ modes: "approval-required/plan" });
-  }),
-);
-
-it.effect.each([
-  ["unreachable", true],
-  ["expired", undefined],
-  ["unknown_link", undefined],
-] as const)("a link that fails to resolve as %s is unreachable: %s", ([reason, unreachable]) =>
-  Effect.gen(function* () {
-    const probe = yield* probeThrough(
-      HttpClient.make(() => Effect.die("no request is made without a link")),
-      { resolve: () => Effect.fail(new PeerLinkError({ reason, message: "Laptop is off." })) },
-    );
-    const failure = yield* Effect.flip(probe);
-    // Only a machine that does not answer may be waited for; a dead link needs the user.
-    expect(failure.unreachable).toBe(unreachable);
   }),
 );
 

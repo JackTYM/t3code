@@ -9308,7 +9308,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9317,7 +9321,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9326,7 +9334,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9335,7 +9347,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -14785,7 +14801,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16639,7 +16665,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17418,7 +17451,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -25096,403 +25134,6 @@
   "d26940b4c84bc412": "Nie udało się sparować bezpośrednio",
   "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
   "7fb949a3145125c8": "Parowanie…",
-  "e55fe0e94da0d343": "Uruchom Bota z tego wątku",
-  "e5568d33b1c3986c": "Otwórz Home",
-  "a6b711b5f6d0a0ae": ["Grupuj pod ", ["title"]],
-  "f871bbe3acab5bf4": "Rozgrupuj",
-  "c64696eb860498c7": "Nie udało się zaktualizować Bota",
-  "55b0bedeaa1217fd": "Nie udało się uruchomić Bota",
-  "6d88b02223c97898": "Nie udało się zaktualizować grupy",
-  "3007a5bb9c164f8b": "Nie udało się odrzucić akcji",
-  "55d23f047443cfc2": "Nie udało się zezwolić na akcję",
-  "5d1b76632b65c708": "Treści z zewnątrz (e-mail lub dane wyjściowe watchera) wpłynęły na tę turę, więc Bot czeka na Twoją decyzję, zanim to zrobi.",
-  "35764369ca3c2710": "To połączenie nie może zmieniać wątków w tym środowisku.",
-  "25a4e5191559dd45": "Ten Bot ma już hook poczty.",
-  "dc7c536f80ffba65": "Najpierw utwórz hook poczty.",
-  "c77adecd47fea7e9": "Żaden komputer nie jest powiązany z tym środowiskiem.",
-  "61f07a3c15d208e4": "Import już trwa.",
-  "95491132099dacaa": "Nic się nie zmieniło.",
-  "16d1f39010dc337e": "Ścieżka na tym serwerze",
-  "d245b124326d4a28": [
-    "Worker podpisuje treść każdego żądania algorytmem HMAC-SHA256 i wysyła podpis w nagłówku ",
-    ["header"],
-    " jako ",
-    ["prefix"],
-    ", a po nim skrót szesnastkowy."
-  ],
-  "93ca0a8ac2973576": "zaakceptowano",
-  "0b8b2f8543aec5e7": "odrzucono: błędny sekret",
-  "eb12f0ce37f26ab6": "nie udało się zapisać",
-  "e21d297f272a8f4a": "przekroczono limit żądań",
-  "16c628e079b10994": "hook był wyłączony",
-  "b4948322c8f4fb63": "wygasło",
-  "539bfcfb4dbda3a2": "Nie udało się utworzyć hooka poczty",
-  "b44763f6072c7e49": "Nie udało się zmienić sekretu",
-  "799ab1a19da6a491": "To nie wygląda na adres, na przykład name@example.com.",
-  "48134c3c5d9206a9": "Ten adres jest za długi.",
-  "b6607629b5a4843a": "Ten adres jest już na liście.",
-  "cdafe57a92bb85be": "Lista jest pełna.",
-  "a53238618b641e00": "Nie udało się zapisać skrzynek",
-  "2962857d85e05e8e": "Nie udało się zezwolić na konto",
-  "ff81a1a70028f7d5": "Nie udało się wyczyścić odrzuconej poczty",
-  "accec310dbea1394": [["forward"], " przekazanych · ", ["backfill"], " zaimportowanych"],
-  "a7c6e72e54028a19": ["Usuń ", ["address"]],
-  "68113071e1d06d78": "Dodaj adres",
-  "651c3d7ecdbf5d03": "name@example.com",
-  "a1651936f6a3c2c3": [
-    ["mailbox"],
-    " is not on the list; its ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " kept email"],
-        "other": [["count"], " kept emails"]
-      }
-    ],
-    " age out with the retention."
-  ],
-  "d054abc862b3696b": ["od 1 do ", ["max"]],
-  "2ec80ecc6c429fc0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " email was"],
-        "other": [["count"], " emails were"]
-      }
-    ],
-    " dropped because the address it was sent to is not on your list. Apple Hide My Email addresses arrive like this."
-  ],
-  "0b0779befd847da7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " email"],
-        "other": [["count"], " emails"]
-      }
-    ],
-    " dropped"
-  ],
-  "2539828a5cffad5f": [
-    "unknown account (",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " message"],
-        "other": [["count"], " messages"]
-      }
-    ],
-    " seen)"
-  ],
-  "f523f2e22ef3fc02": "Powiązane środowisko",
-  "77a2aeda97230218": [
-    ["machine"],
-    " · last ",
-    ["days"],
-    " days · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " email"],
-        "other": [["count"], " emails"]
-      }
-    ],
-    " kept"
-  ],
-  "7bd7b324d1608287": "Nie udało się rozpocząć importu",
-  "c56aae766639c6f6": "Komputer, z którego importować",
-  "b3ea91946ad117ec": "Jak daleko wstecz",
-  "6a6c3a0c4ad4c376": ["Ostatnie ", ["days"], " dni"],
-  "d4e5f39657e85929": [["count"], " zapomnianych"],
-  "7bf18d23ec4a2283": "Odśwież pocztę",
-  "e011dfeed4d6d09d": [
-    ["stored"],
-    " zapisanych · ",
-    ["bulk"],
-    " masowych (nigdy nie budzi Bota) · ",
-    ["dropped"],
-    " odrzuconych"
-  ],
-  "4d85c541e24ca0f3": "Nowy sekret: skopiuj go teraz",
-  "9bc646c7afc515c2": "Skopiuj to teraz",
-  "1735307e9f36bbdd": "Ten Bot miał już hook poczty",
-  "ce2bca538e596eea": "Hook istnieje, ale nie ma publicznego adresu, ponieważ T3 Connect jest wyłączony dla tego środowiska. Worker poczty w Cloudflare nie dotrze do niego, dopóki nie będzie miał adresu: włącz T3 Connect i zmień sekret, aby go otrzymać, albo umieść przed tą ścieżką własny publiczny adres.",
-  "e4577a7bc5ec88a3": "Jego sekret został pokazany podczas tworzenia i nie jest nigdzie przechowywany w czytelnej postaci. Jeśli potrzebujesz nowego, zmień sekret.",
-  "a3337b0572b3f31f": "Sekret nie zostanie pokazany ponownie, a zamknięcie tego okienka też go ukryje. Ustaw te wartości jako BOX_URL i WEBHOOK_SECRET w swoim Workerze poczty; zobacz przewodnik po Workerze poczty.",
-  "25e317958971e17e": "Skopiowałem je",
-  "4225fe2e3dce7158": "Nic jeszcze nie dostarczono.",
-  "15842c04a50009a5": "Ostatnia dostawa",
-  "9ddb4ce47c255322": "1. Hook poczty",
-  "d8cd3370f62ed609": "Twój Worker poczty wysyła każdy przekazany e-mail do hooka w tym środowisku, podpisanego sekretem. Utwórz hook, aby otrzymać jego adres i sekret.",
-  "1435d3ad9f5d6138": "wł.",
-  "943e652ae2d007fb": "wył.",
-  "ff6049b94e80eba0": "podpisany",
-  "7fc607f90d4727aa": "niepodpisany",
-  "2d770888eb772491": "Hook jest wyłączony, więc przekazana poczta jest odrzucana.",
-  "5023189429f8cf2a": "Ten hook nie ma sekretu, więc każdy, kto zna jego adres, może wysyłać do niego pocztę. Zmień sekret, aby dodać nowy.",
-  "d63fa8ff4fec77b0": "Ostatnia dostawa została odrzucona, ponieważ jej podpis nie pasował. Ustaw bieżący sekret jako WEBHOOK_SECRET w swoim Workerze poczty albo zmień go, aby otrzymać nowy.",
-  "a9259586993dea80": "Tworzenie…",
-  "a0d52bd35dba7391": "Utwórz hook poczty",
-  "6dec0d241255b3db": "Zmienianie…",
-  "0ae26463a440a8ae": "Zmień sekret",
-  "5c3d82ff9a7af5e9": "Zmienić sekret poczty?",
-  "d72e49fe461c9191": "Poczta podpisana starym sekretem jest natychmiast odrzucana, a Worker ją porzuca, dopóki nie ustawisz nowego sekretu jako WEBHOOK_SECRET w swoim Workerze poczty. Nowy sekret zostanie pokazany raz.",
-  "9e1f90c643c1eb89": "2. Skrzynki",
-  "fc02f2908ed2139b": "Bot zachowuje pocztę tylko dla Twoich własnych adresów wymienionych tutaj, zapisanych tak, jak poczta na nie przychodzi (kropki i tagi +tag w Gmailu liczą się jako różne adresy). MAILBOXES w Twoim Workerze poczty musi zawierać te same adresy. Nic nie jest zachowywane, dopóki jakiegoś nie dodasz.",
-  "4562211b2685c28b": "Brak adresów. Bot nie zachowuje poczty.",
-  "a50104cc64cf6d08": "Przechowuj pocztę przez (dni)",
-  "b92b63c19155d50b": "Powiadamiaj Bota najwyżej co (minuty)",
-  "e58ace32da3bf425": "Odrzuć zmiany",
-  "b80f04db986c1a93": "Użyj liczb całkowitych mieszczących się w pokazanych zakresach.",
-  "84d2c154c7fc5556": "Dodaj do moich adresów",
-  "4f113bb0bc732b3d": "Wyczyść",
-  "8dd02e09269a0253": "Import znalazł pocztę na kontach w aplikacji Mail, których adresu nie udało się ustalić. Nic z tego nie jest zachowywane, dopóki nie zezwolisz na dokładnie ten symbol zastępczy.",
-  "46b0a69f8f6e45cb": "gotowe",
-  "c26cc4f576ea4c63": "niepowodzenie",
-  "23483f7a105dbfb5": "oczekuje",
-  "38c413e729772e13": "trwa",
-  "376928d75df7356f": "Import trwa w tle. Odśwież, aby zobaczyć postęp.",
-  "99cafa418dfb8808": "Komputer nie odpowiedział, więc import zatrzymał się w miejscu, w którym był. To nie jest błąd: zaimportuj ponownie, gdy komputer będzie wybudzony i połączony.",
-  "2cf91a32d8179e22": "3. Import historii",
-  "deedc045957ee42a": "Pobierz pocztę, którą aplikacja Mail już przechowuje na powiązanym Macu. Nigdy nie budzi Bota, a zachowywane są tylko adresy wymienione powyżej. macOS musi zezwolić serwerowi T3 Code na tym Macu na odczyt Mail (Ustawienia systemowe → Prywatność i ochrona → Pełny dostęp do dysku).",
-  "e76c1ad9aa2839cc": "Żaden komputer nie jest powiązany z tym środowiskiem. Najpierw powiąż swojego Maca z pełnym dostępem (Ustawienia → Środowiska → Powiązane środowiska).",
-  "332b0f3982cc2a08": "Wznów import",
-  "26b5a1b103f8bd7c": "Importuj ponownie",
-  "7e05f0be261cd6fa": "Importuj historię",
-  "20a17674a12d762d": "Nie otrzymano jeszcze żadnej poczty.",
-  "7e71d07b8e4e9e38": "Ostatnio otrzymana poczta",
-  "87b6d84e9df54057": "Nie udało się zapisać notatek Bota",
-  "3e3635ac9e1af454": "Co Bot śledzi między turami.",
-  "816ef1d3aed6f78b": "Jak chcesz, żeby Bot pracował.",
-  "451b8f74a7f67d42": "Bot notes",
-  "96c6c1197984fdc7": "Notatki Bota, 1 element wymaga Ciebie",
-  "17c56f358b88f757": ["Notatki Bota, elementy wymagające Ciebie: ", ["count"]],
-  "6b8553b7520aff74": "Widok Bota",
-  "2f4ef70d15027bb0": "Notatki",
-  "1594e99201ab43a1": "Preferencje",
-  "4eb9f15722252eaf": "Bot",
-  "9b0ffa17971c05e8": "Notatki Bota",
-  "de21972169ea02a3": "Wycisz komunikaty zespołu",
-  "fb976abe5b22bbe6": "Zadania",
-  "717c467b382ab305": "Watchery i narzędzia",
-  "3e0778571e290ba5": "Poczta",
-  "26ed33903966f3bd": "Pokaż podzadania",
-  "6a5aff0752e10668": "Ukryj podzadania",
-  "0b3d4753825e839c": "Otwórz zadanie ponownie",
-  "66e9e7b1d88e039a": "Oznacz zadanie jako wykonane",
-  "049eb261410bf1dd": "podzadania ukryte",
-  "0d97c5d039e90b0d": "Nie udało się zaktualizować zadania",
-  "2282ee82506ef39a": [
-    [
-      "total",
-      "plural",
-      {
-        "one": [["total"], " task"],
-        "other": [["total"], " tasks"]
-      }
-    ],
-    " · ",
-    ["open"],
-    " open"
-  ],
-  "da200dde7fb85c63": "Filtruj zadania według statusu",
-  "cc61c0e08d01bcfe": "All",
-  "7b0aa21dde485b57": "Open",
-  "9f6c523d5c8281ea": "In progress",
-  "c7c8f2165b78eeea": "otwarte",
-  "7f80b1ff17ad986b": "w toku",
-  "a65ad03dda72be9a": "Wszystkie",
-  "d253c334a4c485bf": "W toku",
-  "ee2e4562ff3c6874": "Oczekuje",
-  "952ecb8f8f80526a": "Bot nie ma jeszcze żadnych zadań.",
-  "8ae1780425d88c8d": "Żadne zadania nie pasują do tego filtra.",
-  "ee8f0b386a3ac6b4": "narzędzie",
-  "01cb150ad187ba30": "watcher",
-  "85752efbd8278d4d": "Nie udało się uruchomić narzędzia",
-  "95d1bb2fd176ccfa": "Nie udało się uruchomić watchera",
-  "045948e74c6812b1": "Nie udało się wstrzymać narzędzia",
-  "b6a87831c5825fa9": "Nie udało się wstrzymać watchera",
-  "077336a4d0df7d36": "Nie udało się wznowić narzędzia",
-  "d47952fcb6ba9135": "Nie udało się wznowić watchera",
-  "469141647c29144e": "Nie udało się usunąć narzędzia",
-  "297fe8620491692c": "Nie udało się usunąć watchera",
-  "09b06938f058527e": "Bot to zaproponował. Może tego użyć, gdy model recenzujący to zatwierdzi.",
-  "6b8c8bedcbf59c9d": "Bot to zaproponował. Uruchomi się, gdy model recenzujący to zatwierdzi.",
-  "aab7d86f5a3bf700": "Wstrzymane przez Ciebie. Zatwierdzona wersja jest zachowana, a Bot nie może jej wywołać.",
-  "da29ad43510a00b1": "Wstrzymane przez Ciebie. Zatwierdzona wersja jest zachowana i nie jest uruchamiana.",
-  "36940c8b20366ed9": "To usuwa narzędzie i jego wersje. Bot może zaproponować je ponownie, a recenzent sprawdzi je jeszcze raz.",
-  "d1a40c43d28171ef": "To usuwa watchera i jego wersje. Bot może zaproponować go ponownie, a recenzent sprawdzi go jeszcze raz.",
-  "62e6016a1b73e97f": "To połączenie nie może uruchamiać kodu w tym środowisku.",
-  "045689a51c2dbc27": "Plików tej wersji brakuje albo zostały zmienione na dysku.",
-  "f9319b7db33cea87": "Recenzent nie zatwierdził jeszcze tej wersji, więc nie można jej uruchomić.",
-  "657c377eedd379e6": ["co ", ["count"], " s"],
-  "cfef20375d4d1f4c": ["co ", ["count"], " min"],
-  "d2aa503b5d94fcf4": ["co ", ["count"], " godz."],
-  "1b40c0205734206e": ["co ", ["count"], " d"],
-  "e0fffd6cfab07e7d": "zgłasza wiadomości",
-  "44f9b8ed56cd9ef1": "kontrola stanu",
-  "51193c00b6c7443c": "To środowisko",
-  "702da735a6f56bb9": "Nie udało się przenieść watchera",
-  "e2aed11e2bb55af5": "Nie udało się wysłać wiadomości do Bota",
-  "a321a51b7b2c5b86": ["Poproszono Bota o poprawienie ", ["name"]],
-  "fef557d9c5142bf3": "Model recenzujący sprawdza nową wersję, zanim zostanie uruchomiona.",
-  "bb25838acf774510": [
-    "Używane przez: ",
-    ["names"],
-    ". Zawodzą, gdy to narzędzie jest wstrzymane lub usunięte."
-  ],
-  "689b34293e6788e6": ["Przyznano dostęp: ", ["name"]],
-  "c070a1e463933a77": [["name"], " wymaga przyznania dostępu"],
-  "833cef843d57bfe0": ["Zadeklarowane hosty: ", ["hosts"]],
-  "b4fee0d623a4c3da": [
-    "Nowa wersja jest recenzowana. Wersja ",
-    ["hash"],
-    " działa dalej, dopóki nie zostanie zatwierdzona."
-  ],
-  "1d8ea81d935e3997": [["place"], " nie odpowiedział: ", ["reason"]],
-  "080279d6c99b6b37": ["wersja ", ["hash"]],
-  "c501c120f8e4b8b8": "Nic się nie uruchomi, dopóki Bot nie zaproponuje nowej wersji.",
-  "d3cd25d4b65a9a08": [
-    "Ta poprawka nie została użyta. Wersja ",
-    ["hash"],
-    " pozostaje bez zmian i działa dalej."
-  ],
-  "f36f172abc99a5da": ["Zmieniono od działającej wersji (", ["from"], " do ", ["to"], ")"],
-  "1fb11dcb934e4e0e": ["Źródło ", ["hash"]],
-  "89cf6ac6a0f2035c": ["Zdrowy, gdy dane wyjściowe pasują do ", ["expect"]],
-  "bde0a0778c3e0b82": ["kod wyjścia ", ["exit"]],
-  "8d87824265c42352": "Błędy",
-  "e0253270bf261158": ["Przeniesienie do ", ["place"], " wymaga najpierw uruchomienia tam."],
-  "eaff16a8ea248042": "Co Bot powinien zmienić?",
-  "541fe83d0b3884ef": "Żadna wersja nie została jeszcze zatwierdzona.",
-  "cd21f8dc856b482c": ["Zatwierdzona wersja ", ["hash"]],
-  "3d82e47755a19e14": ["Usunąć ", ["name"], "?"],
-  "6efb795f5f927d5a": [
-    "Te watchery z niego korzystają i będą zawodzić, dopóki nie wróci: ",
-    ["names"],
-    "."
-  ],
-  "bbb023097105433d": "Odśwież watchery i narzędzia",
-  "170a848b89be2485": "w recenzji",
-  "d823af1767776995": "nowa wersja w recenzji",
-  "9949c48b18bb47d0": "nieprawidłowy",
-  "88426bdc2f51003e": "wstrzymany",
-  "a9282cb00e71921a": "zawodzi",
-  "c558889665db9534": "gotowe",
-  "1c073837192ba96e": "Działa na",
-  "605a1f58c0201f16": "Odczytuje narzędzia",
-  "9a2619663d648114": "Używa sekretów",
-  "ab87ea40ce54c260": "Przyznaj dostęp",
-  "c7047fa07bba00af": "Plików tej wersji brakuje albo zostały zmienione na dysku. Nie jest uruchamiana.",
-  "0158c502109521ab": "To nie jest błąd. Uruchomi się ponownie, gdy środowisko odpowie.",
-  "87ff2b3a04b4bd3a": "Zawodzi od",
-  "f72bc13bd6e377ff": "znów budzi Bota",
-  "1b6c21368b23b59b": "Ostatnie uruchomienie",
-  "6a7ba6b76fa8ef8c": "Recenzent",
-  "06619a28e778985c": "odrzucono",
-  "76ed6061347124ef": "zatwierdzono",
-  "5ec68d89b458399f": "Uruchom raz",
-  "9919c2a7f0086a0b": "Nic nie wypisał.",
-  "24d40be77424ca6c": "Uruchamianie…",
-  "133bbb416bb773cb": "Uruchom raz tam",
-  "6848686ec40ee487": "Wstrzymaj",
-  "68e288e74c1c929e": "Poproś Bota o poprawkę",
-  "a514852f1d9487c9": "Można go przenieść po zrecenzowaniu nowej wersji.",
-  "7f23cf6e5d1c9100": "Wyślij do Bota",
-  "1b7c524fccf06537": "Wymaga Ciebie",
-  "2543655df54b5176": "Aktywne",
-  "6e1cf7870eb5af9c": "Wstrzymane",
-  "5e9cac029425bec2": "Bot je pisze. Watchery sprawdzają według zegara, a narzędzia uruchamiają się, gdy Bot o to poprosi. Model recenzujący sprawdza każdą wersję, zanim zostanie uruchomiona; możesz uruchomić jedną raz, wstrzymać ją lub usunąć oraz przenieść watchera.",
-  "d0e8b0e2c506d5ce": "Nie udało się zweryfikować zatwierdzeń",
-  "6359ac544d986639": "Zapisane zatwierdzenia nie przeszły sprawdzenia podpisu, więc wszystkie watchery i narzędzia zostały usunięte. Bot może zaproponować je ponownie.",
-  "a9c21d14c3224fbf": "Nie udało się odczytać dostępów do sekretów",
-  "5d61ea6f30196ad7": "Nie udało się odczytać zapisanych dostępów do sekretów, więc na razie żaden z nich nie obowiązuje. Spróbuj ponownie za chwilę.",
-  "9ff1a036d6879656": "Nie udało się zweryfikować dostępu do sekretów",
-  "cdec2357897e3c11": "Zapisane dostępy do sekretów nie przeszły sprawdzenia, więc żaden z nich nie obowiązuje. Wprowadź każdy z nich ponownie w Ustawieniach.",
-  "0deb8697b04e8fd9": "Bot nie ma jeszcze watcherów ani narzędzi. Poproś go, aby coś obserwował lub sprawdził, a zaproponuje jedno z nich.",
-  "ca749b12449e9284": "Home",
-  "bfd42e060ca3abbd": "Home",
-  "1e8ed866dbd46b91": "Włączanie Home…",
-  "5114ef97889acc1e": "Włącz Home",
-  "df4467faa2441949": "Jeden agent, który pracuje w Twoich projektach i powiązanych środowiskach. Uruchamia wątki, śledzi je i prowadzi notatki między rozmowami.",
-  "aea0920d78a68d8d": "Otwórz ustawienia Home",
-  "d0760780fd9f593d": "Home jest wyłączony. Najpierw go włącz.",
-  "001992ba00d08deb": "Najpierw wybierz model dla Home.",
-  "ac337af342271ba1": "Nie udało się uruchomić wątku Home.",
-  "c553c662382d909d": "Nie udało się odczytać lub zapisać ustawień Home.",
-  "528794b0288d2b2b": "Model recenzujący skrypty",
-  "ce95119a195bd63d": "Model, który czyta każdy skrypt napisany przez Bota, zanim zostanie uruchomiony. Gdy jest wyłączony, używany jest model generowania tekstu.",
-  "a84ef59d1a5cf878": "Użyj osobnego modelu recenzującego skrypty",
-  "d8cfe9bb1ae3a169": "Nazwa składa się z wielkich liter, cyfr i podkreślników i zaczyna się od litery, na przykład GITHUB_TOKEN.",
-  "cbc1f47fa9a7a1fc": "Dodaj co najmniej jeden host.",
-  "027e95615e261c43": "Dostęp może dopuszczać najwyżej 8 hostów.",
-  "d329d7a58344acc2": [["host"], " nie jest nazwą hosta, na przykład api.example.com."],
-  "305ac8c5c0c5b148": "Wprowadź wartość sekretu.",
-  "1473e4a160338c7b": ["Wartość sekretu musi mieć co najmniej ", ["count"], " znaków."],
-  "d130ee6fb3020a29": "Ten dostęp odczytuje swoją wartość od dostawcy. Wybierz dostawcę i wprowadź odwołanie ponownie.",
-  "c626530889b3a229": "Nie udało się zapisać dostępu do sekretu",
-  "5b63845de1934084": "Dodaj dostęp do sekretu",
-  "18d368f25ffb0f9d": ["Edytuj hosty ", ["name"]],
-  "745ae24b44c20aea": ["Zastąp wartość ", ["name"]],
-  "5df3ff22d75d2d30": "Wartość sekretu",
-  "bf32255a7cf178be": "Nie udało się usunąć dostępu do sekretu",
-  "fdb07d6509f37d90": "Bot",
-  "26555963c6c365e9": "Wybierz Bota",
-  "f7b92a993a08b524": "Skrypty deklarujące ten sekret otrzymują go jako zmienną środowiskową. Recenzent jest informowany o hostach; nic jeszcze nie blokuje innych żądań.",
-  "376e86f311f8aba8": "Hosty są zapisywane osobno, a bieżąca wartość pozostaje bez zmian. Wyczyść Zachowaj bieżącą wartość, aby podać nową razem z nimi.",
-  "25ad27d7a03361df": "Ten dostęp jest odwołaniem: jego wartość jest odczytywana od dostawcy. Odwołanie nigdy nie jest pokazywane ponownie, więc zapis poprosi o nie jeszcze raz. Hosty i odwołanie są zapisywane razem.",
-  "1a990979efc31c0f": "Wartość nigdy nie jest pokazywana ponownie, więc zapis poprosi o nią jeszcze raz. Hosty i wartość są zapisywane razem.",
-  "7a3242e0e0d314cb": "To zastępuje istniejący dostęp.",
-  "c1a31a7735b9d75b": "Hosty",
-  "2c540d7eba5418cd": "Jeden na wiersz, maksymalnie 8. Skrypt posiadający ten sekret może łączyć się tylko z tymi hostami, przez HTTPS. Wymaga to macOS: w innych systemach skrypty z sekretami nie są uruchamiane.",
-  "a5dacedf426c4e60": "Zachowaj bieżącą wartość",
-  "cf902b70903257ce": "Zmiana hostów odwołania wymaga uprawnienia do zarządzania dostawcami.",
-  "cabc718fa1a5c436": "Wartość",
-  "a2d6284ba55d9777": "Odczyt sekretu od dostawcy wymaga uprawnienia do zarządzania dostawcami.",
-  "1aa957b983f2bba6": "zapisana wartość",
-  "6b1ebda39690a8c0": "odwołanie",
-  "c8a67bb1f3528879": "Jeszcze nieużywany",
-  "308ea52156ddce1a": "Ostatnio użyty",
-  "b3a8f12932266d4e": "Edytuj hosty",
-  "a6b54470e505c80c": "Zastąp wartość",
-  "1d9cf94658cc1040": "Nie udało się odczytać zapisanych dostępów",
-  "4378ac931b8b2959": "Nie udało się odczytać zapisanych dostępów, więc żaden z nich nie obowiązuje i żadnego nie można dodać ani zmienić, dopóki nie da się ich odczytać. Spróbuj ponownie za chwilę.",
-  "cb48ec206ef1040d": "Nie udało się zweryfikować zapisanych dostępów",
-  "ce0fc98129e85edc": "Zapisane dostępy nie przeszły sprawdzenia, więc żaden z nich nie obowiązuje. Wprowadź każdy z nich ponownie.",
-  "dda483546b737920": "Brak przyznanych sekretów",
-  "5f0f4eeafacfa3c6": "Watcher deklarujący sekret nie może go używać, dopóki nie przyznasz mu tutaj dostępu.",
-  "e3002c8c8ad184d3": "Dodaj dostęp",
-  "34aabf4a37fed1e5": "Dodaj sekret",
-  "f353f22a08f078f7": "Jego zapisana wartość zostanie usunięta. Watchery, które go deklarują, przestaną go otrzymywać, dopóki nie przyznasz dostępu ponownie.",
-  "766c2900e6724f0d": "Bot, z którego przychodzisz, nie jest wymieniony dla tego środowiska. Wybierz Bota.",
-  "d69a36638c1e7205": "Każdy Bot ma własne dostępy.",
-  "1465a53a07921b53": "Zacząć Home od nowa? Rozpocznie się nowa rozmowa. Notatki, preferencje i zespół zostaną zachowane, a stary wątek pozostanie.",
-  "077a20b0009e2daa": "Jeden agent w tym środowisku, który pracuje w Twoich projektach i powiązanych środowiskach.",
-  "794b4e2a933c3415": "Model, na którym działa Home.",
-  "9371b3c0554b5182": "Projekt napraw",
-  "8a93faa441d62a53": "Miejsce pracy zespołu naprawczego, gdy coś w sposobie działania Bota stale zawodzi: checkout samego T3 Code. Zespół naprawia to na nowej gałęzi i otwiera pull request; zmiany w częściach chroniących Bota zostawia Tobie do scalenia. Brak wyłącza naprawy.",
-  "f414a262d92484df": "Start fresh",
-  "6723c933a28ed1c0": "Rozpocznij nową rozmowę z Home. Notatki, preferencje i zespół zostaną zachowane.",
-  "5fc35138b0ff1aea": "Zacznij od nowa",
-  "d7e818936c62d39f": "Home: Otwórz",
-  "52894d857453c34e": "koordynator agent w projektach powiązane środowiska włącz wyłącz model",
-  "978d958303ad23e0": "Dostępy Bota do sekretów",
-  "7ffa1db43232dcaa": "bot watcher sekrety tokeny klucze api hosty zezwól przyznaj dostęp hasło 1password odwołanie",
-  "63f09a58b511a8d9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " crew"],
-        "other": [["count"], " crew"]
-      }
-    ]
-  ],
-  "6ba9c84f10c33c47": "Zespół wyciszony",
   "d1f5354a78226035": "Ten wątek jest w osobnym oknie",
   "8f854df0cff4fba4": "Przywróć tutaj",
   "42b160509203f90d": "Pokaż okno",
@@ -25859,8 +25500,21 @@
   "a0a40e4f3b7652dd": [["label"], ": wpisy"],
   "6bfbb7478e35f0f6": "słownik",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " przez ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
   "c626556267b04869": "Nie wysłano podyktowanej wiadomości. Zabezpiecz lub usuń klucze w pierwotnej wersji roboczej i wyślij ponownie.",
@@ -25884,11 +25538,21 @@
     " w ustawieniach Kontroli wersji."
   ],
   "a21254b9f28477f8": ["Konto ", ["label"], " dla ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Domyślne (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Domyślne (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Domyślne",
   "9074ac3bf0bf490a": [
     "Ten login nie jest już zalogowany, więc ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " używa konta domyślnego."
   ],
   "4e1b110c75783939": "Usuń nadpisanie",

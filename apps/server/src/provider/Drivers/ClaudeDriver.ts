@@ -16,9 +16,6 @@ import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 
-import { claudeAccountModelIds } from "../claudeAccountModels.ts";
-import { readClaudeOauthToken } from "../claudeOauthToken.ts";
-
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
@@ -179,28 +176,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       setup: { canAuthenticate: true, canInstall },
     });
 
-    // Org-gated models are offered only when the CLI's default login reports them.
-    // Skip the check when this instance signs in another way (API key, router, or a
-    // separate config directory): that is not the account whose login we would read.
-    const usesDefaultSubscriptionLogin =
-      !effectiveConfig.homePath.trim() &&
-      !processEnv.ANTHROPIC_API_KEY &&
-      !processEnv.ANTHROPIC_AUTH_TOKEN &&
-      !processEnv.ANTHROPIC_BASE_URL &&
-      !processEnv.CLAUDE_CONFIG_DIR &&
-      !Object.keys(processEnv).some((name) => name.startsWith("CLAUDE_CODE_USE_"));
-    const resolveAccountModelIds = usesDefaultSubscriptionLogin
-      ? readClaudeOauthToken(undefined).pipe(
-          Effect.flatMap((token) =>
-            token ? claudeAccountModelIds(token) : Effect.succeed(new Set<string>()),
-          ),
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-          Effect.provideService(FileSystem.FileSystem, fileSystem),
-          Effect.provideService(Path.Path, path),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-        )
-      : undefined;
-
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;
     // The SDK's user source is the host's home, not a custom one; same rule as the adapter.
     const customHome =
@@ -347,7 +322,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
                   Effect.provideService(FileSystem.FileSystem, fileSystem),
                   Effect.provideService(Path.Path, path),
                 ),
-              resolveAccountModelIds,
             ),
           ),
           Effect.tap((provider) =>

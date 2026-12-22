@@ -268,62 +268,6 @@ function makeForkDeltaSummary(input: {
   ].join("\n");
 }
 
-function historicalMessages(
-  items: ReadonlyArray<ProviderSwitchHistoryItem>,
-  runs:
-    | ReadonlyArray<
-        Pick<
-          OrchestrationV2Run,
-          "id" | "status" | "usageLimitContinuationOfRunId" | "userMessageId"
-        >
-      >
-    | undefined,
-) {
-  const runsById = new Map(runs?.map((run) => [run.id, run]));
-  return items.flatMap((item) => {
-    if ("skipped" in item) return [];
-    const message = historicalMessage(limitCommandOutput(withContextSources(item)));
-    if (message === null) return [];
-    const run = item.runId === null ? undefined : runsById.get(item.runId);
-    if (!run) return [message];
-    const usageLimitResume =
-      run.usageLimitContinuationOfRunId !== undefined &&
-      item.type === "user_message" &&
-      item.messageId === run.userMessageId;
-    return [
-      {
-        ...message,
-        runStatus: run.status,
-        ...(usageLimitResume ? { usageLimitResume: true } : {}),
-      },
-    ];
-  });
-}
-
-/** A thread's history as a `full_thread_summary` handoff in plain text, for a new thread's prompt. */
-export function renderThreadSummaryHandoff(input: {
-  readonly sourceThreadId: ThreadId;
-  readonly runs: ReadonlyArray<
-    Pick<
-      OrchestrationV2Run,
-      "id" | "ordinal" | "status" | "usageLimitContinuationOfRunId" | "userMessageId"
-    >
-  >;
-  readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
-  readonly budget: number;
-}): string {
-  const selected = selectHistory({
-    messages: historicalMessages(input.items, input.runs),
-    coverage: handoffCoverage({
-      threadId: input.sourceThreadId,
-      coveredRunOrdinals: visibleDeltaRunOrdinals(input, input.items),
-      items: input.items,
-    }),
-    budget: input.budget,
-  });
-  return `Context handoff (full_thread_summary):\n${renderHistory(selected.messages, selected.context)}`;
-}
-
 const SIDE_CHAT_CONTEXT_MAX_CHARS = 8_000;
 
 const SIDE_CHAT_DIGEST_PAGE_SIZE = 32;
@@ -699,12 +643,30 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
               }),
           ),
         );
+      const runsById = new Map(input.runs?.map((run) => [run.id, run]));
       const coverage = handoffCoverage({
         ...input,
         threadId: input.sourceThreadId ?? input.threadId,
       });
       const selected = selectHistory({
-        messages: historicalMessages(input.items, input.runs),
+        messages: input.items.flatMap((item) => {
+          if ("skipped" in item) return [];
+          const message = historicalMessage(limitCommandOutput(withContextSources(item)));
+          if (message === null) return [];
+          const run = item.runId === null ? undefined : runsById.get(item.runId);
+          if (!run) return [message];
+          const usageLimitResume =
+            run.usageLimitContinuationOfRunId !== undefined &&
+            item.type === "user_message" &&
+            item.messageId === run.userMessageId;
+          return [
+            {
+              ...message,
+              runStatus: run.status,
+              ...(usageLimitResume ? { usageLimitResume: true } : {}),
+            },
+          ];
+        }),
         coverage,
         budget: historyBudget,
       });

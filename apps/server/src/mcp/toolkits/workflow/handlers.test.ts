@@ -13,7 +13,6 @@ import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { McpSchema, McpServer } from "effect/ai";
 
-import * as BotService from "../../../bots/BotService.ts";
 import * as Workflows from "../../../workflows/Workflows.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -47,7 +46,6 @@ const handlersWith = (
           Workflows.Workflows,
           Workflows.Workflows.of({ ...Workflows.disabled, ...workflows }),
         ),
-        Layer.mock(BotService.BotService)({}),
       ),
     ),
   );
@@ -246,7 +244,6 @@ it.effect(
                 }),
               ),
             ),
-            Layer.provide(Layer.mock(BotService.BotService)({})),
           ),
         ),
       );

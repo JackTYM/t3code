@@ -420,9 +420,6 @@ export function makeManagedProviders(
       reviewGuideModelSelection: allowedSelection(settings, settings.reviewGuideModelSelection)
         ? settings.reviewGuideModelSelection
         : null,
-      botReviewerModelSelection: allowedSelection(settings, settings.botReviewerModelSelection)
-        ? settings.botReviewerModelSelection
-        : null,
       speechPostProcessingModelSelection: allowedSelection(
         settings,
         settings.speechPostProcessingModelSelection,

@@ -44,7 +44,6 @@ import {
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { DEFAULT_HOME_SETTINGS, HomeSettings } from "./home.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
@@ -1560,10 +1559,6 @@ export const ServerSettings = Schema.Struct({
   speechPostProcessingModelSelection: Schema.NullOr(ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
-  // Null reviews with the text generation model; a selection pins the Bots' script reviewer to its own.
-  botReviewerModelSelection: Schema.NullOr(ModelSelection).pipe(
-    Schema.withDecodingDefault(Effect.succeed(null)),
-  ),
   projectAgentBrowserAccessOverrides: Schema.Record(ProjectId, Schema.Boolean).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -1797,8 +1792,6 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Skill names hidden from every agent on this environment. */
   disabledSkills: DisabledSkills.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-
-  home: HomeSettings.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_HOME_SETTINGS))),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -2374,7 +2367,6 @@ export const ServerSettingsPatch = Schema.Struct({
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
   speechPostProcessingModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
-  botReviewerModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   projectAgentBrowserAccessOverrides: Schema.optionalKey(
     Schema.Record(ProjectId, Schema.NullOr(Schema.Boolean)),
   ),
@@ -2524,16 +2516,10 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Struct({ projectId: ProjectId, name: McpServerName }),
   ),
   disabledSkills: Schema.optionalKey(DisabledSkills),
-
-  home: Schema.optionalKey(HomeSettings),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 
-/**
- * Clients choose approvals through the request that offered them. The theme service sets theme
- * defaults after it validates them. Home's state is the grant to act with the user's reach, so
- * only the Home RPCs write it.
- */
+/** Clients choose approvals through the request that offered them. Theme tools validate their defaults. */
 export const ClientServerSettingsPatch = ServerSettingsPatch.mapFields(
   Struct.omit([
     "rememberCodexMcpToolApproval",
@@ -2541,7 +2527,6 @@ export const ClientServerSettingsPatch = ServerSettingsPatch.mapFields(
     "defaultThemeSetAt",
     "defaultAppearance",
     "defaultAppearanceSetAt",
-    "home",
     "defaultSidebarRowLayout",
     "defaultSidebarRowLayoutSetAt",
   ]),

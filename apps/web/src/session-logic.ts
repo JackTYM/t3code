@@ -1236,18 +1236,6 @@ export function derivePhase(runtime: ThreadStructureRuntime | null): SessionPhas
   return "ready";
 }
 
-/**
- * derivePhase reports failed and interrupted runs as "ready", but neither has a
- * provider process left to stop, so they do not count as a live session.
- */
-export function deriveHasLiveSession(runtime: ThreadRuntimeSummary | null): boolean {
-  return (
-    derivePhase(runtime) !== "disconnected" &&
-    runtime?.status !== "failed" &&
-    runtime?.status !== "interrupted"
-  );
-}
-
 /** Preparing and starting runs can be interrupted; Stop need not wait for running. */
 export function deriveCanInterruptRunningThread(
   hasActiveThread: boolean,

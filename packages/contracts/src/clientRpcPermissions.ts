@@ -1,4 +1,3 @@
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./git.ts";
 import {
@@ -62,40 +61,6 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Writing a guide runs a model on this environment's providers, which reading one does not.
   [WS_METHODS.pullRequestsGenerateReviewGuide]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectsCreateFromThread]: AuthOrchestrationOperateScope,
-  // A Bot's notes steer its later turns, as a message to it does.
-  [WS_METHODS.botFilesWrite]: AuthOrchestrationOperateScope,
-  // The mark is written into the Bot's own file, which steers its later turns like its notes.
-  [WS_METHODS.botTasksSetStatus]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botStart]: AuthOrchestrationOperateScope,
-  // The server runs an approved watcher on a schedule, and a dry run runs it now: this is running
-  // code there, as saving a workflow file is, so operating threads does not cover it.
-  // Which mailboxes a Bot keeps mail for decides what strangers' text reaches it, as its notes
-  // steer it; forgetting and pulling history change what it can read, nothing runs.
-  [WS_METHODS.botMailSetMailboxes]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botMailForget]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botMailClearDropped]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botMailBackfill]: AuthOrchestrationOperateScope,
-  // Makes the webhook mail arrives through, as saving a scheduled task does, and shows its secret
-  // to the caller once; the hook runs nothing.
-  [WS_METHODS.botMailCreateHook]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botMailRotateHook]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botWatcherDryRun]: AuthTerminalOperateScope,
-  [WS_METHODS.botWatcherSetRunsOn]: AuthTerminalOperateScope,
-  // Starting an approved watcher again is running code here, as its first run was.
-  [WS_METHODS.botWatcherResume]: AuthTerminalOperateScope,
-  // These stop code and run nothing new.
-  [WS_METHODS.botWatcherPause]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botWatcherRemove]: AuthOrchestrationOperateScope,
-  // Taking a grant back, or giving a stored value, is held to the bar of pausing a watcher. A
-  // reference grant has the server read a secret the caller names, so `clientRpcRequiredScopes`
-  // adds providers:manage for it.
-  [WS_METHODS.botSecretGrantSet]: AuthOrchestrationOperateScope,
-  // Hosts decide where a reference's secret may go, so a reference grant adds providers:manage there too.
-  [WS_METHODS.botSecretGrantSetHosts]: AuthOrchestrationOperateScope,
-  [WS_METHODS.botSecretGrantRemove]: AuthOrchestrationOperateScope,
-  // Allowing lets a call run that can start code, as approving a watcher does; rejecting runs nothing.
-  [WS_METHODS.botHoldAllow]: AuthTerminalOperateScope,
-  [WS_METHODS.botHoldReject]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadsMoveWorkspace]: AuthOrchestrationOperateScope,
   [WS_METHODS.sourceControlCloneRepository]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepository]: AuthSourceControlWriteScope,
@@ -163,27 +128,12 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
-  // Home is a full-access agent that acts across projects; turning it on or steering it is operating.
-  [WS_METHODS.homeEnable]: AuthOrchestrationOperateScope,
-  [WS_METHODS.homeDisable]: AuthOrchestrationOperateScope,
-  [WS_METHODS.homeReset]: AuthOrchestrationOperateScope,
-  [WS_METHODS.homeSetModel]: AuthOrchestrationOperateScope,
-  // Names where a Bot's repair crew gets to work on code, so it sits at the bar of enabling Home.
-  [WS_METHODS.homeSetRepairProject]: AuthOrchestrationOperateScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 
 const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThreadInput);
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);
 const decodeLinkPairing = Schema.decodeUnknownSync(PeerLinkLinkPairingInput);
-// Only the type is read: a stored value is redacted or plain depending on which side asks.
-const decodeSecretGrantValueType = Schema.decodeUnknownOption(
-  Schema.Struct({ value: Schema.Struct({ type: Schema.String }) }),
-);
-
-const decodeSecretGrantSource = Schema.decodeUnknownOption(
-  Schema.Struct({ source: Schema.String }),
-);
 
 export function clientRpcRequiredScopes(
   method: string,
@@ -206,16 +156,6 @@ export function clientRpcRequiredScopes(
   if (method === WS_METHODS.peerLinksPairLink && input !== undefined) {
     const held = mcpClientScopes(decodeLinkPairing(input).access);
     return [AuthAccessWriteScope, ...held];
-  }
-  if (method === WS_METHODS.botSecretGrantSet && input !== undefined) {
-    const decoded = decodeSecretGrantValueType(input);
-    if (Option.isSome(decoded) && decoded.value.value.type === "reference")
-      return [AuthOrchestrationOperateScope, AuthProvidersManageScope];
-  }
-  if (method === WS_METHODS.botSecretGrantSetHosts && input !== undefined) {
-    const decoded = decodeSecretGrantSource(input);
-    if (Option.isSome(decoded) && decoded.value.source === "reference")
-      return [AuthOrchestrationOperateScope, AuthProvidersManageScope];
   }
   if (method === WS_METHODS.guestShareCreate) {
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];

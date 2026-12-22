@@ -57,7 +57,6 @@ import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type Project,
   resolveEnvironmentMachineKind,
-  isHomeThreadId,
   type ScopedProjectRef,
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -75,7 +74,6 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
-  HouseIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -91,7 +89,6 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
-import { useThreadGroupingActions } from "../hooks/useThreadGroupingActions";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -488,7 +485,6 @@ function OpenCommandPaletteDialog(props: {
   readonly submenuEscapeRef: RefObject<(() => boolean) | null>;
 }) {
   const gt = useGT();
-  const groupingActions = useThreadGroupingActions();
   const messages = useMessages();
   const router = useRouter();
   const navigate = useNavigate();
@@ -1807,21 +1803,6 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  // The server refuses a thread a Bot cannot start from, such as a subagent.
-  if (activeThread != null && activeThread.botConfig == null && !isHomeThreadId(activeThread.id)) {
-    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
-    actionItems.push({
-      kind: "action",
-      value: "action:start-bot",
-      searchTerms: ["bot", "coordinator", "crew", "delegate", "start a bot"],
-      title: gt`Start a Bot from this thread`,
-      icon: <BotIcon className={ITEM_ICON_CLASS} />,
-      run: async () => {
-        await groupingActions.startBot(threadRef);
-      },
-    });
-  }
-
   if (
     activeThreadLinkCopyTarget !== null &&
     activeThreadLinkCopyTarget.value !== activeThreadReferenceCopyTarget?.value
@@ -2135,18 +2116,6 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
-
-  actionItems.push({
-    kind: "action",
-    value: "action:home",
-    searchTerms: ["home", "coordinator", "agent", "across projects"],
-    title: gt`Open Home`,
-    icon: <HouseIcon className={ITEM_ICON_CLASS} />,
-    shortcutCommand: "home.open",
-    run: async () => {
-      await navigate({ to: "/home" });
-    },
-  });
 
   actionItems.push({
     kind: "action",

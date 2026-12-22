@@ -9,7 +9,6 @@ import { findRevealRef } from "./markdownFindContext";
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
-  isHomeThreadId,
   isThreadMoveMessage,
   type MessageId,
   type ScheduledTaskId,
@@ -46,7 +45,6 @@ import {
   ChevronDownIcon,
   DownloadIcon,
   EyeIcon,
-  HouseIcon,
   type LucideIcon,
   MessagesSquareIcon,
   MonitorUpIcon,
@@ -695,10 +693,8 @@ function UserTimelineRow({
   const revealFoldRef = findRevealRef(() => setExpanded(true));
   const senderShellTitle = useQuietThreadShellSelector(folded ? senderRef : null, selectShellTitle);
   const senderTitle = senderShellTitle || row.message.linkedSender?.title.trim();
-  const fromHome = senderRef !== null && isHomeThreadId(senderRef.threadId);
-  const senderLabel = fromHome
-    ? gt({ context: "sender of a message from the Home agent" })`Home`
-    : senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
+  const senderLabel =
+    senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
   // Only an environment this client is connected to can open the sender's thread there.
   const linkedSenderEnvironmentId = row.message.linkedSender?.environmentId ?? null;
   const hasLinkedSenderEnvironment = useEnvironmentLabel(linkedSenderEnvironmentId) !== null;
@@ -1213,9 +1209,9 @@ function UserTimelineRow({
         )}
         {folded ? (
           <FoldedMessageHeader
-            icon={fromHome ? HouseIcon : MessagesSquareIcon}
+            icon={MessagesSquareIcon}
             label={senderLabel}
-            fitLabel={fromHome || !senderTitle}
+            fitLabel={!senderTitle}
             summary={foldSummary}
             expanded={expanded}
             onToggle={() => setExpanded((value) => !value)}

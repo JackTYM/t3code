@@ -96,20 +96,16 @@ export const transportFailure = {
     new OrchestratorMcpFailure({
       code: "orchestration_error",
       message: `${didNotAnswer} It may be offline or asleep, or its address may have changed, and the call did not run there. Retrying right away rarely helps: go on with other work and try again later, or tell the user it is unreachable.`,
-      // Callers that can wait tell a machine that is off or asleep apart from a refusal.
-      unreachable: true,
     }),
   /** The peer answered the reachability check, then no session started. */
   sessionNotStarted: new OrchestratorMcpFailure({
     code: "orchestration_error",
     message: `The linked environment answered a reachability check, then did not start a session. It may be waking up or restarting. ${NOTHING_SENT}`,
-    unreachable: true,
   }),
   /** The tool request left and no reply came back. */
   replyLost: new OrchestratorMcpFailure({
     code: "orchestration_error",
     message: `The connection to the linked environment dropped before its reply arrived. ${OUTCOME_UNKNOWN}`,
-    unreachable: true,
   }),
   /** A 5xx is mostly a tunnel or proxy speaking for a peer behind it, such as Cloudflare's 524. */
   gateway: (status: number, toolRequestSent: boolean) =>

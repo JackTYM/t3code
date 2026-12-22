@@ -8410,7 +8410,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitud de cambios", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitud de cambios",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8419,7 +8423,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitudes de cambios", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitudes de cambios",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -9405,8 +9413,8 @@
   "b2df1f5aabfaddb7": "Añadir al mensaje",
   "27418c5d14b935cf": "Usa letras, dígitos y guiones bajos, empezando por una letra o un guion bajo.",
   "706af922fb7e59d9": "Este mensaje ya tiene una clave con ese nombre.",
-  "cabc718fa1a5c436": "Valor",
-  "34aabf4a37fed1e5": "Añadir un secreto",
+  "cabc718fa1a5c436": "Value",
+  "34aabf4a37fed1e5": "Add a secret",
   "4ece402ab42212cd": [["seconds"], " s"],
   "8e4c1631604e90ae": [["minutes"], " min ", ["seconds"], " s"],
   "bd43ef78050fc7b2": [["hours"], " h ", ["minutes"], " min"],
@@ -11093,7 +11101,7 @@
       "c": "”"
     }
   ],
-  "91aadfc843c600de": "Verificar cuenta de Google",
+  "91aadfc843c600de": "Verify Google account",
   "a2aaca7ff8310186": "Abrir chat",
   "3a02a2fef4bc8115": "Actividad",
   "2e3883e61e916493": "imagen",
@@ -11145,7 +11153,7 @@
   "75cdbffdefbbae3a": "Modo Ultrafast activado",
   "79c3a186139f8c86": "Modo rápido activado",
   "a772b49a38a3db40": "¿Qué salió mal?",
-  "0cb5a221e9e13a4e": "Aquí el agente lee los registros y el código fuente de T3 Code, y pregunta antes de aplicar una corrección o publicar nada.",
+  "0cb5a221e9e13a4e": "The agent reads T3 Code's logs and source here, and asks before it applies a fix or posts anything.",
   "b29e1856c4aab31f": "Esta máquina",
   "275a97b4af3c6482": "Copiar comando, para una terminal",
   "e7588632064e0364": "Copiado",
@@ -13639,7 +13647,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quiere fusionar en ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quiere fusionar en ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "No se pudo guardar el acceso de los mantenedores",
   "0132728080519974": [
     "No se pudo copiar el enlace de la ",
@@ -14991,7 +15009,7 @@
   "33d18dda74f6d7b3": "Cancelar la fusión automática de la pila",
   "30440f98e929440a": "Hacer rebase de la pila",
   "13718a03e3144142": "Todas las capas que se fusionan deben estar abiertas y listas para revisión.",
-  "012c67c7f1a99e33": "Fusión automática de la pila",
+  "012c67c7f1a99e33": "Auto-merge stack",
   "4aafe1baf113088a": "Fusionar pila",
   "8fbfc09ab7f1109c": "Cargando la pila…",
   "eced1f84abab0149": "Esta pull request ya no está en una pila.",
@@ -15297,7 +15315,14 @@
   "90084d8fffa782d8": "Vinculada por ti",
   "d7ed527e069220cf": "Creada desde este hilo",
   "8f6d43742110dd63": "Vinculada por el agente",
-  "a3d03da7c8b9912e": ["vinculada", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculada",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrada en la pila",
   "edd5611a96a67013": "Descartada",
   "3d6039f3e56f6448": "Esperando el estado del host",
@@ -15330,10 +15355,24 @@
   "5f029a6440de2840": "Elementos vinculados no disponibles",
   "f4c3f09d10b451b3": "El entorno del hilo no está disponible.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculada"], "other": [["count"], " vinculadas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculada"],
+        "other": [["count"], " vinculadas"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " abierta"], "other": [["count"], " abiertas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " abierta"],
+        "other": [["count"], " abiertas"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Siguiendo: el agente se activa cuando terminan las comprobaciones, alguien comenta o la rama tiene conflictos",
   "15a560968264b0ed": "Abrir",
@@ -15843,7 +15882,6 @@
   "e4e5b75bba51396c": "Token de portador (opcional)",
   "e62cedcbcdbafc75": "Clave de gestión",
   "f1b3d0634ec035cb": "Etiqueta (opcional)",
-  "b35256ca61016104": "Añadir origen",
   "52814dd6f7d0a15c": "Añadir hub",
   "27b770d3402abfa2": "Avanzado",
   "2f0c483a5aea8b35": "Ilustración",
@@ -16026,7 +16064,16 @@
   "e05df18a60c4310e": "Política compartida",
   "1a242d5421628927": "Controla si el trabajo en segundo plano puede ejecutarse cuando vence un intervalo suscrito.",
   "77fdf9a4e5c0285d": "Actualiza en segundo plano el estado de las ramas remotas.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de estado de los proveedores",
   "bae66b38e31db722": "Actualiza la disponibilidad, las versiones y el estado de autenticación de los proveedores. Las actualizaciones del catálogo de modelos siguen a las comprobaciones de actualización de proveedores.",
   "4105164e21ea3baf": "Monitor de energía del host",
@@ -16809,6 +16856,7 @@
   "d12a179efc5bf053": [["platform"], " no disponible"],
   "66d57dda38bd60f6": "No configurado en esta máquina.",
   "f5b66c481aa3e4df": "Editar",
+  "b35256ca61016104": "Añadir origen",
   "3b20ef0670ae4b0b": "Máquina por SSH",
   "121ccffacb6b8c6d": "Simuladores de Expo",
   "130b55a1410a8030": "Pool de Simlock (alfa)",
@@ -23402,395 +23450,6 @@
   "d26940b4c84bc412": "No se pudo emparejar directamente",
   "cf60d69dc03bf548": "Esta ruta se modificó o se eliminó durante el emparejamiento.",
   "7fb949a3145125c8": "Emparejando…",
-  "e55fe0e94da0d343": "Iniciar un Bot desde este hilo",
-  "e5568d33b1c3986c": "Abrir Home",
-  "a6b711b5f6d0a0ae": ["Agrupar bajo ", ["title"]],
-  "f871bbe3acab5bf4": "Desagrupar",
-  "c64696eb860498c7": "No se pudo actualizar el Bot",
-  "55b0bedeaa1217fd": "No se pudo iniciar el Bot",
-  "6d88b02223c97898": "No se pudo actualizar el grupo",
-  "3007a5bb9c164f8b": "Failed to reject the action",
-  "55d23f047443cfc2": "Failed to allow the action",
-  "5d1b76632b65c708": "Outside content (an email, or a watcher's output) influenced this turn, so the Bot waits for you before it does this.",
-  "35764369ca3c2710": "This connection cannot change threads on this environment.",
-  "25a4e5191559dd45": "This Bot already has a mail hook.",
-  "dc7c536f80ffba65": "Create the mail hook first.",
-  "c77adecd47fea7e9": "No machine is linked to this environment.",
-  "61f07a3c15d208e4": "An import is already running.",
-  "95491132099dacaa": "Nothing has changed.",
-  "16d1f39010dc337e": "Path on this server",
-  "d245b124326d4a28": [
-    "The Worker signs each request body with HMAC-SHA256 and sends it in the ",
-    ["header"],
-    " header, as ",
-    ["prefix"],
-    " followed by the hex digest."
-  ],
-  "93ca0a8ac2973576": "accepted",
-  "0b8b2f8543aec5e7": "rejected: wrong secret",
-  "eb12f0ce37f26ab6": "failed to store",
-  "e21d297f272a8f4a": "rate limited",
-  "16c628e079b10994": "hook was off",
-  "b4948322c8f4fb63": "expired",
-  "539bfcfb4dbda3a2": "Failed to create the mail hook",
-  "b44763f6072c7e49": "Failed to rotate the secret",
-  "799ab1a19da6a491": "That does not look like an address, such as name@example.com.",
-  "48134c3c5d9206a9": "That address is too long.",
-  "b6607629b5a4843a": "That address is already on the list.",
-  "cdafe57a92bb85be": "The list is full.",
-  "a53238618b641e00": "Failed to save the mailboxes",
-  "2962857d85e05e8e": "Failed to allow the account",
-  "ff81a1a70028f7d5": "Failed to clear the dropped mail",
-  "accec310dbea1394": [["forward"], " forwarded · ", ["backfill"], " imported"],
-  "a7c6e72e54028a19": ["Remove ", ["address"]],
-  "68113071e1d06d78": "Add an address",
-  "651c3d7ecdbf5d03": "name@example.com",
-  "a1651936f6a3c2c3": [
-    ["mailbox"],
-    " is not on the list; its ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " kept email"],
-        "other": [["count"], " kept emails"]
-      }
-    ],
-    " age out with the retention."
-  ],
-  "d054abc862b3696b": ["1 to ", ["max"]],
-  "2ec80ecc6c429fc0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " email was"],
-        "other": [["count"], " emails were"]
-      }
-    ],
-    " dropped because the address it was sent to is not on your list. Apple Hide My Email addresses arrive like this."
-  ],
-  "0b0779befd847da7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " email"],
-        "other": [["count"], " emails"]
-      }
-    ],
-    " dropped"
-  ],
-  "2539828a5cffad5f": [
-    "unknown account (",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " message"],
-        "other": [["count"], " messages"]
-      }
-    ],
-    " seen)"
-  ],
-  "f523f2e22ef3fc02": "A linked environment",
-  "77a2aeda97230218": [
-    ["machine"],
-    " · last ",
-    ["days"],
-    " days · ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " email"],
-        "other": [["count"], " emails"]
-      }
-    ],
-    " kept"
-  ],
-  "7bd7b324d1608287": "Failed to start the import",
-  "c56aae766639c6f6": "Machine to import from",
-  "b3ea91946ad117ec": "How far back",
-  "6a6c3a0c4ad4c376": ["Last ", ["days"], " days"],
-  "d4e5f39657e85929": [["count"], " forgotten"],
-  "7bf18d23ec4a2283": "Refresh mail",
-  "e011dfeed4d6d09d": [
-    ["stored"],
-    " stored · ",
-    ["bulk"],
-    " bulk (never wakes the Bot) · ",
-    ["dropped"],
-    " dropped"
-  ],
-  "4d85c541e24ca0f3": "New secret: copy it now",
-  "9bc646c7afc515c2": "Copy these now",
-  "1735307e9f36bbdd": "This Bot already had a mail hook",
-  "ce2bca538e596eea": "The hook exists but has no public address, because T3 Connect is off for this environment. A mail Worker on Cloudflare cannot reach it until it has one: turn on T3 Connect and rotate the secret to get the address, or put your own public address in front of this path.",
-  "e4577a7bc5ec88a3": "Its secret was shown when it was made and is not kept anywhere you can read it. Rotate the secret if you need a new one.",
-  "a3337b0572b3f31f": "The secret will not be shown again, and closing this popover hides it too. Set these as BOX_URL and WEBHOOK_SECRET on your mail Worker; see the mail Worker guide.",
-  "25e317958971e17e": "I have copied them",
-  "4225fe2e3dce7158": "Nothing has been delivered yet.",
-  "15842c04a50009a5": "Last delivery",
-  "9ddb4ce47c255322": "1. Mail hook",
-  "d8cd3370f62ed609": "Your mail Worker posts each forwarded email to a hook on this environment, signed with a secret. Create the hook to get its address and secret.",
-  "1435d3ad9f5d6138": "on",
-  "943e652ae2d007fb": "off",
-  "ff6049b94e80eba0": "signed",
-  "7fc607f90d4727aa": "not signed",
-  "2d770888eb772491": "The hook is turned off, so forwarded mail is refused.",
-  "5023189429f8cf2a": "This hook has no secret, so anyone with its address can post mail to it. Rotate the secret to add one.",
-  "d63fa8ff4fec77b0": "The last delivery was refused because its signature did not match. Set the current secret as WEBHOOK_SECRET on your mail Worker, or rotate it to get a new one.",
-  "a9259586993dea80": "Creating…",
-  "a0d52bd35dba7391": "Create the mail hook",
-  "6dec0d241255b3db": "Rotating…",
-  "0ae26463a440a8ae": "Rotate secret",
-  "5c3d82ff9a7af5e9": "Rotate the mail secret?",
-  "d72e49fe461c9191": "Mail signed with the old secret is refused immediately, and the Worker drops it, until you set the new secret as WEBHOOK_SECRET on your mail Worker. The new secret is shown once.",
-  "9e1f90c643c1eb89": "2. Mailboxes",
-  "fc02f2908ed2139b": "The Bot keeps mail only for your own addresses listed here, spelled as mail arrives at them (Gmail dots and +tags count as different addresses). Your mail Worker's MAILBOXES must list the same ones. Nothing is kept until you add one.",
-  "4562211b2685c28b": "No addresses yet. The Bot keeps no mail.",
-  "a50104cc64cf6d08": "Keep mail for (days)",
-  "b92b63c19155d50b": "Tell the Bot at most every (minutes)",
-  "e58ace32da3bf425": "Discard changes",
-  "b80f04db986c1a93": "Use whole numbers within the ranges shown.",
-  "84d2c154c7fc5556": "Add to my addresses",
-  "4f113bb0bc732b3d": "Clear",
-  "8dd02e09269a0253": "The import found mail in Mail accounts whose address it could not work out. None of it is kept unless you allow that exact placeholder.",
-  "46b0a69f8f6e45cb": "done",
-  "c26cc4f576ea4c63": "failed",
-  "23483f7a105dbfb5": "waiting",
-  "38c413e729772e13": "running",
-  "376928d75df7356f": "Importing in the background. Refresh to see how far it got.",
-  "99cafa418dfb8808": "The machine did not answer, so the import stopped where it was. This is not a failure: import again when it is awake and connected.",
-  "2cf91a32d8179e22": "3. History import",
-  "deedc045957ee42a": "Pull mail the Mail app already holds on a linked Mac. It never wakes the Bot, and only the addresses above are kept. macOS must allow the T3 Code server on that Mac to read Mail (System Settings → Privacy & Security → Full Disk Access).",
-  "e76c1ad9aa2839cc": "No machine is linked to this environment. Link your Mac with full access first (Settings → Environments → Linked environments).",
-  "332b0f3982cc2a08": "Resume import",
-  "26b5a1b103f8bd7c": "Import again",
-  "7e05f0be261cd6fa": "Import history",
-  "20a17674a12d762d": "No mail received yet.",
-  "7e71d07b8e4e9e38": "Last mail received",
-  "87b6d84e9df54057": "No se pudieron guardar las notas del Bot",
-  "3e3635ac9e1af454": "Lo que el Bot recuerda entre turnos.",
-  "816ef1d3aed6f78b": "Cómo prefieres que trabaje el Bot.",
-  "451b8f74a7f67d42": "Bot notes",
-  "96c6c1197984fdc7": "Bot notes, 1 item needs you",
-  "17c56f358b88f757": ["Bot notes, ", ["count"], " items need you"],
-  "6b8553b7520aff74": "Bot view",
-  "2f4ef70d15027bb0": "Notas",
-  "1594e99201ab43a1": "Preferencias",
-  "4eb9f15722252eaf": "Bot",
-  "9b0ffa17971c05e8": "Notas del Bot",
-  "de21972169ea02a3": "Silenciar avisos del equipo",
-  "fb976abe5b22bbe6": "Tasks",
-  "717c467b382ab305": "Watchers and tools",
-  "3e0778571e290ba5": "Mail",
-  "26ed33903966f3bd": "Show subtasks",
-  "6a5aff0752e10668": "Hide subtasks",
-  "0b3d4753825e839c": "Reopen task",
-  "66e9e7b1d88e039a": "Mark task done",
-  "049eb261410bf1dd": "subtasks hidden",
-  "0d97c5d039e90b0d": "Failed to update the task",
-  "2282ee82506ef39a": [
-    [
-      "total",
-      "plural",
-      {
-        "one": [["total"], " task"],
-        "other": [["total"], " tasks"]
-      }
-    ],
-    " · ",
-    ["open"],
-    " open"
-  ],
-  "da200dde7fb85c63": "Filter tasks by status",
-  "cc61c0e08d01bcfe": "All",
-  "7b0aa21dde485b57": "Open",
-  "9f6c523d5c8281ea": "In progress",
-  "c7c8f2165b78eeea": "open",
-  "7f80b1ff17ad986b": "in progress",
-  "a65ad03dda72be9a": "All",
-  "d253c334a4c485bf": "In progress",
-  "ee2e4562ff3c6874": "Waiting",
-  "952ecb8f8f80526a": "The Bot has no tasks yet.",
-  "8ae1780425d88c8d": "No tasks match this filter.",
-  "ee8f0b386a3ac6b4": "tool",
-  "01cb150ad187ba30": "watcher",
-  "85752efbd8278d4d": "Failed to run the tool",
-  "95d1bb2fd176ccfa": "Failed to run the watcher",
-  "045948e74c6812b1": "Failed to pause the tool",
-  "b6a87831c5825fa9": "Failed to pause the watcher",
-  "077336a4d0df7d36": "Failed to resume the tool",
-  "d47952fcb6ba9135": "Failed to resume the watcher",
-  "469141647c29144e": "Failed to remove the tool",
-  "297fe8620491692c": "Failed to remove the watcher",
-  "09b06938f058527e": "The Bot proposed this. It can call it once a reviewer model has approved it.",
-  "6b8c8bedcbf59c9d": "The Bot proposed this. It runs once a reviewer model has approved it.",
-  "aab7d86f5a3bf700": "Paused by you. The approved version is kept and the Bot cannot call it.",
-  "da29ad43510a00b1": "Paused by you. The approved version is kept and does not run.",
-  "36940c8b20366ed9": "This deletes the tool and its versions. The Bot can propose it again, and the reviewer would check it again.",
-  "d1a40c43d28171ef": "This deletes the watcher and its versions. The Bot can propose it again, and the reviewer would check it again.",
-  "62e6016a1b73e97f": "This connection cannot run code on this environment.",
-  "045689a51c2dbc27": "The files for this version are missing or were changed on disk.",
-  "f9319b7db33cea87": "The reviewer has not approved this version yet, so it cannot be run.",
-  "657c377eedd379e6": ["every ", ["count"], " s"],
-  "cfef20375d4d1f4c": ["every ", ["count"], " min"],
-  "d2aa503b5d94fcf4": ["every ", ["count"], " h"],
-  "1b40c0205734206e": ["every ", ["count"], " d"],
-  "e0fffd6cfab07e7d": "reports news",
-  "44f9b8ed56cd9ef1": "health check",
-  "51193c00b6c7443c": "This environment",
-  "702da735a6f56bb9": "Failed to move the watcher",
-  "e2aed11e2bb55af5": "Failed to message the Bot",
-  "a321a51b7b2c5b86": ["Asked the Bot to revise ", ["name"]],
-  "fef557d9c5142bf3": "A reviewer model checks the new version before it runs.",
-  "bb25838acf774510": ["Used by ", ["names"], ". They fail while this tool is paused or removed."],
-  "689b34293e6788e6": [["name"], " granted"],
-  "c070a1e463933a77": [["name"], " needs a grant"],
-  "833cef843d57bfe0": ["Declared hosts: ", ["hosts"]],
-  "b4fee0d623a4c3da": [
-    "A new version is being reviewed. Version ",
-    ["hash"],
-    " keeps running until it is approved."
-  ],
-  "1d8ea81d935e3997": [["place"], " did not answer: ", ["reason"]],
-  "080279d6c99b6b37": ["version ", ["hash"]],
-  "c501c120f8e4b8b8": "Nothing runs until the Bot proposes a new version.",
-  "d3cd25d4b65a9a08": [
-    "This revision was not used. Version ",
-    ["hash"],
-    " is unchanged and keeps running."
-  ],
-  "f36f172abc99a5da": ["Changed since the running version (", ["from"], " to ", ["to"], ")"],
-  "1fb11dcb934e4e0e": ["Source ", ["hash"]],
-  "89cf6ac6a0f2035c": ["Healthy when the output matches ", ["expect"]],
-  "bde0a0778c3e0b82": ["exit ", ["exit"]],
-  "8d87824265c42352": "Errors",
-  "e0253270bf261158": ["Moving to ", ["place"], " needs a run there first."],
-  "eaff16a8ea248042": "What should the Bot change?",
-  "541fe83d0b3884ef": "No version approved yet.",
-  "cd21f8dc856b482c": ["Approved version ", ["hash"]],
-  "3d82e47755a19e14": ["Remove ", ["name"], "?"],
-  "6efb795f5f927d5a": ["These watchers use it and will fail until it is back: ", ["names"], "."],
-  "bbb023097105433d": "Refresh watchers and tools",
-  "170a848b89be2485": "in review",
-  "d823af1767776995": "new version in review",
-  "9949c48b18bb47d0": "invalid",
-  "88426bdc2f51003e": "paused",
-  "a9282cb00e71921a": "failing",
-  "c558889665db9534": "ready",
-  "1c073837192ba96e": "Runs on",
-  "605a1f58c0201f16": "Reads tools",
-  "9a2619663d648114": "Uses secrets",
-  "ab87ea40ce54c260": "Grant access",
-  "c7047fa07bba00af": "The files for this version are missing or were changed on disk. It does not run.",
-  "0158c502109521ab": "This is not a failure. It runs again when the environment answers.",
-  "87ff2b3a04b4bd3a": "Failing since",
-  "f72bc13bd6e377ff": "wakes the Bot again",
-  "1b6c21368b23b59b": "Last ran",
-  "6a7ba6b76fa8ef8c": "Reviewer",
-  "06619a28e778985c": "rejected",
-  "76ed6061347124ef": "approved",
-  "5ec68d89b458399f": "Run once",
-  "9919c2a7f0086a0b": "It printed nothing.",
-  "24d40be77424ca6c": "Running…",
-  "133bbb416bb773cb": "Run once there",
-  "6848686ec40ee487": "Pause",
-  "68e288e74c1c929e": "Ask the Bot to revise",
-  "a514852f1d9487c9": "It can be moved once the new version has been reviewed.",
-  "7f23cf6e5d1c9100": "Send to the Bot",
-  "1b7c524fccf06537": "Needs you",
-  "2543655df54b5176": "Active",
-  "6e1cf7870eb5af9c": "Paused",
-  "5e9cac029425bec2": "The Bot writes these. Watchers check on a timer and tools run when the Bot asks. A reviewer model checks each version before it runs; you can run one once, pause or remove it, and move a watcher.",
-  "d0e8b0e2c506d5ce": "Approvals could not be verified",
-  "6359ac544d986639": "The saved approvals failed their signature check, so every watcher and tool was dropped. The Bot can propose them again.",
-  "a9c21d14c3224fbf": "Secret grants could not be read",
-  "5d61ea6f30196ad7": "The saved secret grants could not be read, so none of them is in effect for now. Try again in a moment.",
-  "9ff1a036d6879656": "Secret grants could not be verified",
-  "cdec2357897e3c11": "The saved secret grants failed their check, so none of them is in effect. Enter each one again in Settings.",
-  "0deb8697b04e8fd9": "The Bot has no watchers or tools yet. Ask it to watch something or look something up and it will propose one.",
-  "ca749b12449e9284": "Home",
-  "bfd42e060ca3abbd": "Home",
-  "1e8ed866dbd46b91": "Activando Home…",
-  "5114ef97889acc1e": "Activar Home",
-  "df4467faa2441949": "Un agente que trabaja en todos tus proyectos y entornos vinculados. Inicia hilos, les hace seguimiento y guarda notas entre conversaciones.",
-  "aea0920d78a68d8d": "Abrir los ajustes de Home",
-  "d0760780fd9f593d": "Home está desactivado. Actívalo primero.",
-  "001992ba00d08deb": "Elige primero un modelo para Home.",
-  "ac337af342271ba1": "No se pudo iniciar el hilo de Home.",
-  "c553c662382d909d": "No se pudieron leer ni guardar los ajustes de Home.",
-  "528794b0288d2b2b": "Script reviewer model",
-  "ce95119a195bd63d": "The model that reads each script a Bot writes before it runs. When off, it uses the text generation model.",
-  "a84ef59d1a5cf878": "Use a separate script reviewer model",
-  "d8cfe9bb1ae3a169": "A name is capital letters, digits and underscores, and starts with a letter, such as GITHUB_TOKEN.",
-  "cbc1f47fa9a7a1fc": "Add at least one host.",
-  "027e95615e261c43": "A grant can allow at most 8 hosts.",
-  "d329d7a58344acc2": [["host"], " is not a host name such as api.example.com."],
-  "305ac8c5c0c5b148": "Enter the secret value.",
-  "1473e4a160338c7b": ["A secret value needs at least ", ["count"], " characters."],
-  "d130ee6fb3020a29": "This grant reads its value from a provider. Pick the provider and enter the reference again.",
-  "c626530889b3a229": "Failed to save the secret grant",
-  "5b63845de1934084": "Add a secret grant",
-  "18d368f25ffb0f9d": ["Edit hosts of ", ["name"]],
-  "745ae24b44c20aea": ["Replace the value of ", ["name"]],
-  "5df3ff22d75d2d30": "Secret value",
-  "bf32255a7cf178be": "Failed to remove the secret grant",
-  "fdb07d6509f37d90": "Bot",
-  "26555963c6c365e9": "Choose a Bot",
-  "f7b92a993a08b524": "Scripts that declare this secret get it as an environment variable. The reviewer is told the hosts; nothing blocks other requests yet.",
-  "376e86f311f8aba8": "The hosts are saved on their own and the current value stays as it is. Clear Keep current value to give a new one with them.",
-  "25ad27d7a03361df": "This grant is a reference: its value is read from a provider. The reference is never shown again, so saving asks for it once more. Hosts and reference are saved together.",
-  "1a990979efc31c0f": "The value is never shown again, so saving asks for it once more. Hosts and value are saved together.",
-  "7a3242e0e0d314cb": "This replaces the existing grant.",
-  "c1a31a7735b9d75b": "Hosts",
-  "2c540d7eba5418cd": "One per line, up to 8. A script holding this secret can reach only these hosts, over HTTPS. This needs macOS: on other systems, scripts with secrets do not run.",
-  "a5dacedf426c4e60": "Keep current value",
-  "cf902b70903257ce": "Changing the hosts of a reference needs permission to manage providers.",
-  "cabc718fa1a5c436": "Value",
-  "a2d6284ba55d9777": "Reading the secret from a provider needs permission to manage providers.",
-  "1aa957b983f2bba6": "stored value",
-  "6b1ebda39690a8c0": "reference",
-  "c8a67bb1f3528879": "Not used yet",
-  "308ea52156ddce1a": "Last used",
-  "b3a8f12932266d4e": "Edit hosts",
-  "a6b54470e505c80c": "Replace value",
-  "1d9cf94658cc1040": "Saved grants could not be read",
-  "4378ac931b8b2959": "The saved grants could not be read, so none of them is in effect and none can be added or changed until they can. Try again in a moment.",
-  "cb48ec206ef1040d": "Saved grants could not be verified",
-  "ce0fc98129e85edc": "The saved grants failed their check, so none of them is in effect. Enter each one again.",
-  "dda483546b737920": "No secrets granted",
-  "5f0f4eeafacfa3c6": "A watcher that declares a secret cannot use it until you grant it here.",
-  "e3002c8c8ad184d3": "Add grant",
-  "34aabf4a37fed1e5": "Add a secret",
-  "f353f22a08f078f7": "Its stored value is deleted. Watchers that declare it stop getting it until you grant it again.",
-  "766c2900e6724f0d": "The Bot you came from is not listed for this environment. Choose a Bot.",
-  "d69a36638c1e7205": "Each Bot has its own grants.",
-  "1465a53a07921b53": "¿Reiniciar Home? Empieza una conversación nueva. Sus notas, preferencias y equipo se conservan, y el hilo anterior se guarda.",
-  "077a20b0009e2daa": "Un agente en este entorno que trabaja en todos tus proyectos y entornos vinculados.",
-  "794b4e2a933c3415": "El modelo con el que funciona Home.",
-  "9371b3c0554b5182": "Repair project",
-  "8a93faa441d62a53": "Where a repair crew works when something in how a Bot runs keeps failing: a checkout of T3 Code itself. The crew fixes it on a new branch and opens a pull request; changes to the parts that guard the Bot are left for you to merge. None turns repairs off.",
-  "f414a262d92484df": "Start fresh",
-  "6723c933a28ed1c0": "Empieza una conversación nueva de Home. Las notas, preferencias y el equipo se conservan.",
-  "5fc35138b0ff1aea": "Empezar de cero",
-  "d7e818936c62d39f": "Home: Abrir",
-  "52894d857453c34e": "coordinador agente proyectos entornos vinculados activar desactivar modelo",
-  "978d958303ad23e0": "Bot secret grants",
-  "7ffa1db43232dcaa": "bot watcher secrets tokens api keys hosts allow grant password 1password reference",
-  "63f09a58b511a8d9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " crew"],
-        "other": [["count"], " crew"]
-      }
-    ]
-  ],
-  "6ba9c84f10c33c47": "Equipo silenciado",
   "d1f5354a78226035": "Este hilo está en su propia ventana",
   "8f854df0cff4fba4": "Traer de vuelta aquí",
   "42b160509203f90d": "Mostrar ventana",
@@ -24138,8 +23797,21 @@
   "a0a40e4f3b7652dd": ["Entradas del ", ["label"]],
   "6bfbb7478e35f0f6": "diccionario",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" a través de ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " a través de ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "No se pudieron insertar las instrucciones de la habilidad. Elige un archivo de habilidad local completo y legible.",
   "c626556267b04869": "No se envió el dictado. Guarda de forma segura o elimina las claves del borrador original y vuelve a enviarlo.",
@@ -24163,11 +23835,21 @@
     " en la configuración de Control de versiones."
   ],
   "a21254b9f28477f8": ["Cuenta de ", ["label"], " para ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Predeterminada (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Predeterminada (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Predeterminada",
   "9074ac3bf0bf490a": [
     "Este inicio de sesión ya no está activo, así que ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " usa la cuenta predeterminada."
   ],
   "4e1b110c75783939": "Quitar anulación",

@@ -583,7 +583,6 @@ const PROMPT_NARROWING_BLOCKING_FILTERS = [
   "runForMessageId",
   "scheduledRunMessageId",
   "runStatuses",
-  "earliestRunOnly",
   "latestRunLimit",
   "delegatedDeliveriesOnly",
   "mailboxDelivery",
@@ -632,8 +631,6 @@ export interface ProjectionRecordFilter {
   readonly runStatuses?: ReadonlyArray<OrchestrationV2Run["status"]>;
   /** Keeps the thread's highest-ordinal run even when `runStatuses` excludes it. */
   readonly includeLatestRun?: true;
-  /** Only the thread's lowest-ordinal run: its first message names who began the thread. */
-  readonly earliestRunOnly?: true;
   /** The thread's N highest-ordinal runs, plus any run `runStatuses` matches. Ignores `includeLatestRun`. */
   readonly latestRunLimit?: number;
   /** Keeps the run `latestExecutedRun` picks even when `runStatuses` excludes it. Ignores `includeLatestRun`. */
@@ -835,10 +832,6 @@ export interface ProjectionStoreV2Shape {
     limit: number,
   ) => Effect.Effect<number, ProjectionStoreV2Error>;
   readonly getSubagentCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
-  /** Live threads grouped as crew under this one. Scans thread rows; only grouping uses it. */
-  readonly listGroupedCrewIds: (
-    threadId: ThreadId,
-  ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
   readonly getRunCount: (threadId: ThreadId) => Effect.Effect<number, ProjectionStoreV2Error>;
   /** Child threads of the thread's app-owned tasks, in task order, without decoding the tasks. */
   readonly listAppOwnedChildThreadIds: (
@@ -2597,10 +2590,6 @@ export function threadShellFromProjection(
     pinOrderKey: projection.thread.pinOrderKey ?? null,
     ...(projection.thread.group ? { group: projection.thread.group } : {}),
     ...(projection.thread.tags?.length ? { tags: projection.thread.tags } : {}),
-    ...(projection.thread.groupedUnderThreadId == null
-      ? {}
-      : { groupedUnderThreadId: projection.thread.groupedUnderThreadId }),
-    ...(projection.thread.botConfig == null ? {} : { botConfig: projection.thread.botConfig }),
     ...(projection.thread.toolOverrides === undefined
       ? {}
       : { toolOverrides: projection.thread.toolOverrides }),
@@ -2884,10 +2873,6 @@ function shellFromState(input: {
     pinOrderKey: input.state.thread.pinOrderKey ?? null,
     ...(input.state.thread.group ? { group: input.state.thread.group } : {}),
     ...(input.state.thread.tags?.length ? { tags: input.state.thread.tags } : {}),
-    ...(input.state.thread.groupedUnderThreadId == null
-      ? {}
-      : { groupedUnderThreadId: input.state.thread.groupedUnderThreadId }),
-    ...(input.state.thread.botConfig == null ? {} : { botConfig: input.state.thread.botConfig }),
     ...(input.state.thread.toolOverrides === undefined
       ? {}
       : { toolOverrides: input.state.thread.toolOverrides }),
@@ -5724,16 +5709,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 filter?.includeLatestExecutedRun !== true &&
                 filter?.latestRunLimit === undefined)))
             ? Effect.succeed([])
-            : window === undefined && filter?.earliestRunOnly === true
+            : window === undefined
               ? sql<PayloadRow>`
-            SELECT payload_json
-            FROM orchestration_v2_projection_runs
-            WHERE thread_id = ${threadId}
-            ORDER BY ordinal ASC
-            LIMIT 1
-          `
-              : window === undefined
-                ? sql<PayloadRow>`
             SELECT payload_json
             FROM orchestration_v2_projection_runs
             ${
@@ -5852,7 +5829,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               }
               ${filter?.scheduledRunMessageId === undefined ? sql`` : sql`LIMIT 1`}
           `
-                : sql<PayloadRow>`
+              : sql<PayloadRow>`
             SELECT payload_json FROM orchestration_v2_projection_runs
             WHERE rowid IN (
               SELECT rowid FROM orchestration_v2_projection_runs
@@ -9531,17 +9508,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         Effect.map((rows) => rows[0]?.count ?? 0),
         Effect.mapError(controlReadError(threadId)),
       );
-    const listGroupedCrewIds: ProjectionStoreV2Shape["listGroupedCrewIds"] = Effect.fn(
-      "ProjectionStore.listGroupedCrewIds",
-    )((threadId) =>
-      sql<{ readonly threadId: string }>`SELECT thread_id AS "threadId"
-        FROM orchestration_v2_projection_threads
-        WHERE deleted_at IS NULL
-          AND json_extract(payload_json, '$.groupedUnderThreadId') = ${threadId}`.pipe(
-        Effect.map((rows) => rows.map((row) => ThreadId.make(row.threadId))),
-        Effect.mapError(controlReadError(threadId)),
-      ),
-    );
     const listAppOwnedChildThreadIds: ProjectionStoreV2Shape["listAppOwnedChildThreadIds"] = (
       threadId,
     ) =>
@@ -14250,7 +14216,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getMessageCount: readOnReader(getMessageCount),
       getTranscriptByteFloor: readOnReader(getTranscriptByteFloor),
       getSubagentCount: readOnReader(getSubagentCount),
-      listGroupedCrewIds: readOnReader(listGroupedCrewIds),
       getRunCount: readOnReader(getRunCount),
       listAppOwnedChildThreadIds: readOnReader(listAppOwnedChildThreadIds),
       findAppOwnedTaskThreadId: readOnReader(findAppOwnedTaskThreadId),

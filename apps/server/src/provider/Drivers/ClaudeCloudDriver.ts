@@ -41,7 +41,7 @@ import {
   makeClaudeCloudAdapterV2,
 } from "../../orchestration-v2/Adapters/ClaudeCloudAdapterV2.ts";
 import { RepositoryIdentityResolver } from "../../project/RepositoryIdentityResolver.ts";
-import { BUNDLED_CLAUDE_MODEL_CATALOG, listUngatedClaudeModels } from "../ClaudeModelCatalog.ts";
+import { BUNDLED_CLAUDE_MODEL_CATALOG } from "../ClaudeModelCatalog.ts";
 
 const DRIVER_KIND = ProviderDriverKind.make("claudeCloud");
 const decodeSettings = Schema.decodeSync(ClaudeCloudSettings);
@@ -49,9 +49,7 @@ const MAINTENANCE_CAPABILITIES = makeManualOnlyProviderMaintenanceCapabilities({
   provider: DRIVER_KIND,
   packageName: null,
 });
-// Account-gated models are offered by probing the local CLI login, which the
-// cloud cannot do; a cloud session on one would fail at create time.
-const MODELS = listUngatedClaudeModels(BUNDLED_CLAUDE_MODEL_CATALOG);
+const MODELS = BUNDLED_CLAUDE_MODEL_CATALOG.models.map((entry) => entry.model);
 
 const unsupported = (operation: string) =>
   Effect.fail(
@@ -67,7 +65,6 @@ const UNSUPPORTED_TEXT_GENERATION: ProviderTextGeneration = {
   generateThreadTitle: () => unsupported("generateThreadTitle"),
   generateReviewGuide: () => unsupported("generateReviewGuide"),
   generateTranscriptionPostProcessing: () => unsupported("generateTranscriptionPostProcessing"),
-  reviewWatcher: () => unsupported("reviewWatcher"),
 };
 
 export type ClaudeCloudDriverEnv =

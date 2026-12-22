@@ -7,7 +7,6 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -119,15 +118,6 @@ import * as WorktreeMcpService from "./WorktreeMcpService.ts";
 import * as PullRequestsHandlers from "./toolkits/pullRequests/handlers.ts";
 import * as ToolSearchHandlers from "./toolkits/toolSearch/handlers.ts";
 import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
-import * as BotHoldService from "../bots/BotHoldService.ts";
-import * as RepairMergeGuard from "../bots/RepairMergeGuard.ts";
-import * as RepairService from "../bots/RepairService.ts";
-import { BOT_MAIL_READ_TOOL, BOT_TOOL_PREFIX, BotToolkit } from "./toolkits/bot/tools.ts";
-import * as BotHandlers from "./toolkits/bot/handlers.ts";
-import { WatcherPeerToolkit } from "./toolkits/watcher/tools.ts";
-import * as WatcherPeerHandlers from "./toolkits/watcher/handlers.ts";
-import { MailPeerToolkit } from "./toolkits/mail/tools.ts";
-import * as MailPeerHandlers from "./toolkits/mail/handlers.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
 import * as IssuesHandlers from "./toolkits/issues/handlers.ts";
 import { IssuesToolkit } from "./toolkits/issues/tools.ts";
@@ -1962,21 +1952,17 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
 });
 
 /**
- * A `deferred` or `deferred-proxy` session lists only its core set (plus tools loaded in `deferred`
- * mode); every other client lists all but `tool_search`/`tool_call`. Calls are not gated, except
- * a Bot's mail reader, which sees and calls only `t3_bot_mail_read` so a hostile email finds no
- * other tool to talk it into.
+ * A provider session sending `MCP_TOOL_EXPOSURE_HEADER` (`deferred` or `deferred-proxy`)
+ * lists only its core set (plus any tools dynamically loaded in `deferred` mode).
+ * Calls are never gated, and every other client lists everything except `tool_search`/`tool_call`.
  */
 const layerDeferredListing = McpServer.visibility(
   Effect.gen(function* () {
     const exposure = yield* McpToolExposure.McpToolExposure;
     // Untraced: it runs once per tool on every list request.
     return Effect.fnUntraced(function* ({ method, target, headers }: McpServer.MiddlewareOptions) {
-      const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
-      if (Option.getOrUndefined(scope)?.thread?.mailReader === true) {
-        return method.startsWith("tools/") && target === BOT_MAIL_READ_TOOL;
-      }
       if (method !== "tools/list") return true;
+      const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
       const providerSessionId = Option.getOrUndefined(scope)?.thread?.providerSessionId;
       if (
         providerSessionId !== undefined &&
@@ -1989,10 +1975,7 @@ const layerDeferredListing = McpServer.visibility(
       if (mode === undefined || providerSessionId === undefined) {
         return target !== McpToolExposure.TOOL_SEARCH && target !== McpToolExposure.TOOL_CALL;
       }
-      // Their EnabledWhen decides who sees these; a Bot lists them without searching.
-      return (
-        target.startsWith(BOT_TOOL_PREFIX) || exposure.isListed(providerSessionId, target, mode)
-      );
+      return exposure.isListed(providerSessionId, target, mode);
     });
   }),
   { global: true },
@@ -2005,176 +1988,10 @@ export const layerToolSearch = Layer.mergeAll(
   layerDeferredListing,
 ).pipe(Layer.provide(layerToolExposure));
 
-/**
- * A Bot's consequential calls wait for the user in a turn outside content (email or a watcher's output) influenced. It wraps every
- * `tools/call` on the server, since the held tools belong to other toolkits, and answers a held
- * call with an error result in place of running it.
- */
-const layerBotMailHold = McpServer.middleware(
-  Effect.gen(function* () {
-    const server = yield* McpServer.McpServer;
-    const holds = yield* BotHoldService.BotHoldService;
-    return (effect, { method, target, payload }) =>
-      method !== "tools/call"
-        ? effect
-        : Effect.gen(function* () {
-            const scope = Option.getOrUndefined(
-              yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
-            );
-            const thread = scope?.thread;
-            if (scope === undefined || thread?.bot !== true || thread.subagent === true) {
-              return yield* effect;
-            }
-            const registered = server.tools.find(({ tool }) => tool.name === target);
-            const verdict = yield* holds.check({
-              botThreadId: thread.threadId,
-              tool: target,
-              readonly: registered?.tool.annotations?.readOnlyHint === true,
-              params: Predicate.hasProperty(payload, "arguments") ? payload.arguments : undefined,
-              environmentId: scope.environmentId,
-            });
-            if (!verdict.held) return yield* effect;
-            // The middleware's success type is opaque; a tool call's is this result.
-            return new McpSchema.CallToolResult({
-              content: [{ type: "text", text: verdict.message }],
-              isError: true,
-            }) as never;
-          });
-  }),
-  { global: true },
-);
-
-/**
- * A repair crew's `pull_request_merge` waits on `RepairMergeGuard`. It wraps every `tools/call` so
- * the merge is guarded whichever toolkit serves it, and acts on that tool by name for threads
- * only. It does not bind a crew's shell.
- */
-export const layerRepairMergeGuard = McpServer.middleware(
-  Effect.gen(function* () {
-    const guard = yield* RepairMergeGuard.RepairMergeGuard;
-    return (effect, { method, target, payload }) =>
-      method !== "tools/call" || target !== "pull_request_merge"
-        ? effect
-        : Effect.gen(function* () {
-            const scope = Option.getOrUndefined(
-              yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
-            );
-            if (scope?.thread === undefined) return yield* effect;
-            const verdict = yield* guard.check({
-              threadId: scope.thread.threadId,
-              environmentId: scope.environmentId,
-              arguments: Predicate.hasProperty(payload, "arguments")
-                ? payload.arguments
-                : undefined,
-            });
-            if (verdict.kind === "unguarded") return yield* effect;
-            if (verdict.kind === "refused") {
-              // The middleware's success type is opaque; a tool call's is this result.
-              return new McpSchema.CallToolResult({
-                content: [{ type: "text", text: verdict.message }],
-                isError: true,
-              }) as never;
-            }
-            const exit = yield* Effect.exit(effect);
-            // A call cut short may have merged or not; nobody is told what is not known.
-            if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return yield* exit;
-            // A merge the host took but left open, as a queue does, is not merged yet.
-            const result = Exit.isSuccess(exit) ? exit.value : undefined;
-            const failed = Predicate.hasProperty(result, "isError") && result.isError === true;
-            const state =
-              Predicate.hasProperty(result, "structuredContent") &&
-              Predicate.hasProperty(result.structuredContent, "state")
-                ? result.structuredContent.state
-                : undefined;
-            yield* guard.settle({
-              crewThreadId: verdict.crewThreadId,
-              number: verdict.number,
-              merged: !failed && state === "merged",
-            });
-            return yield* exit;
-          });
-  }),
-  { global: true },
-);
-
-const REPAIR_CREW_LAUNCH_REFUSED =
-  "A repair crew launches a thread only with a first message (`message`, or `prompt` on every thread), because that message is what records who started it. No thread was created.";
-
-const argumentOf = (args: unknown, key: string): unknown =>
-  Predicate.hasProperty(args, key) ? args[key] : undefined;
-
-/**
- * Whether a raw call would create a thread with no first message. Read before the tool decodes it:
- * a call that does not name a message outright is one, whatever the tool would make of it.
- */
-const createsPromptlessThread = (tool: string, args: unknown): boolean => {
-  if (tool === "t3_thread_launch") {
-    const attachments = argumentOf(args, "attachments");
-    return (
-      typeof argumentOf(args, "message") !== "string" &&
-      !(Array.isArray(attachments) && attachments.length > 0)
-    );
-  }
-  const threads = argumentOf(args, "threads");
-  return (
-    Array.isArray(threads) &&
-    threads.some((request) => typeof argumentOf(request, "prompt") !== "string")
-  );
-};
-
-/**
- * A repair crew (or a subagent of one) cannot create a thread without a first message. Threads
- * launched into a Bot's group count as the Bot's own crew when the launch's first message came
- * from the Bot, so a promptless one, which the Bot could later give a first message, would pass
- * for the Bot's. Every other caller launches as before.
- */
-export const layerRepairCrewLaunchGuard = McpServer.middleware(
-  Effect.gen(function* () {
-    const repair = yield* RepairService.RepairService;
-    return (effect, { method, target, payload }) =>
-      method !== "tools/call" || (target !== "t3_thread_launch" && target !== "create_threads")
-        ? effect
-        : Effect.gen(function* () {
-            const scope = Option.getOrUndefined(
-              yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
-            );
-            const callerThreadId = scope?.thread?.threadId;
-            if (
-              callerThreadId === undefined ||
-              !createsPromptlessThread(target, argumentOf(payload, "arguments")) ||
-              !(yield* repair.isCrewThread(callerThreadId))
-            ) {
-              return yield* effect;
-            }
-            // The middleware's success type is opaque; a tool call's is this result.
-            return new McpSchema.CallToolResult({
-              content: [{ type: "text", text: REPAIR_CREW_LAUNCH_REFUSED }],
-              isError: true,
-            }) as never;
-          });
-  }),
-  { global: true },
-);
-
-/** Outside layerTools: only Bot threads list these, so ordinary threads pay nothing for them. */
-export const layerBotTools = Layer.mergeAll(
-  toolkitRegistration(BotToolkit, BotHandlers.layer),
-  layerBotMailHold,
-);
-
 /** Outside layerTools: only a thread with Code Mode lists it, so other threads pay no context for it. */
 export const layerCodeModeTools = toolkitRegistration(CodeModeToolkit, CodeModeHandlers.layer, {
   content: { execute_script: codeModeToolContent },
 });
-
-/** Outside layerTools: only a linked environment's session lists it, to run an approved watcher. */
-export const layerWatcherPeerTools = toolkitRegistration(
-  WatcherPeerToolkit,
-  WatcherPeerHandlers.layer,
-);
-
-/** Outside layerTools: only a linked environment's session lists it, to read this Mac's Mail app. */
-export const layerMailPeerTools = toolkitRegistration(MailPeerToolkit, MailPeerHandlers.layer);
 
 /**
  * A webhook subscription belongs to the outside client's session. Its id is the same for the
@@ -2238,15 +2055,7 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 );
 
 export const layer = layerMcpTransport(
-  Layer.mergeAll(
-    layerTools,
-    layerToolSearch,
-    layerBotTools,
-    layerCodeModeTools,
-    layerRepairMergeGuard,
-    layerRepairCrewLaunchGuard,
-    layerWatcherPeerTools,
-    layerMailPeerTools,
-    layerMilestoneEvents,
-  ).pipe(Layer.provide(ToolFailures.layer)),
+  Layer.mergeAll(layerTools, layerToolSearch, layerCodeModeTools, layerMilestoneEvents).pipe(
+    Layer.provide(ToolFailures.layer),
+  ),
 );

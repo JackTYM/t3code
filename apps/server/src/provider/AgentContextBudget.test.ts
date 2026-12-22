@@ -18,7 +18,6 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
-import * as BotService from "../bots/BotService.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
@@ -298,7 +297,6 @@ const layerPeerClients = PeerMcpClient.layer.pipe(Layer.provideMerge(layerPeerCo
 const layerPeerForwarding = PeerForwarding.layer.pipe(Layer.provideMerge(layerPeerClients));
 
 const layerPeersAndHandoff = Layer.mergeAll(
-  BotService.layer,
   PeerLinkRequests.layer,
   RemoteDelegation.layer,
   ThreadHandoff.layer,

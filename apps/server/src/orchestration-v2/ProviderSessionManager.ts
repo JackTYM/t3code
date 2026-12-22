@@ -891,17 +891,9 @@ export const layerWithOptions = (
             );
             const codeModeIssued = codeMode && codeModeAdapter;
             if (codeModeIssued) capabilities.add("code-mode");
-            const { subagent, bot, mailReader } = yield* projectionStore.getThread(threadId).pipe(
-              Effect.map((thread) => ({
-                subagent: thread.lineage.relationshipToParent === "subagent",
-                bot: thread.botConfig != null,
-                mailReader: thread.mailReader === true,
-              })),
-              Effect.orElseSucceed(() => ({
-                subagent: false,
-                bot: false,
-                mailReader: false,
-              })),
+            const subagent = yield* projectionStore.getThread(threadId).pipe(
+              Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
+              Effect.orElseSucceed(() => false),
             );
             const existing = yield* mcpSessions.read(threadId);
             if (existing !== undefined) {
@@ -929,9 +921,7 @@ export const layerWithOptions = (
                 (Option.isNone(backgroundWait) ||
                   resolved.capabilities.has("background-wait") === backgroundWait.value) &&
                 // A credential issued while the lineage read failed is replaced once it works.
-                (resolved.thread.subagent === true) === subagent &&
-                (resolved.thread.bot === true) === bot &&
-                (resolved.thread.mailReader === true) === mailReader
+                (resolved.thread.subagent === true) === subagent
               ) {
                 // The credential stays; the user's tools are re-read on
                 // every prepare so a reopened process picks up an edit. Routing reads the
@@ -976,8 +966,6 @@ export const layerWithOptions = (
               browserToolsAvailable,
               capabilities,
               subagent,
-              bot,
-              mailReader,
             });
             yield* mcpSessions.set({
               ...credential.config,

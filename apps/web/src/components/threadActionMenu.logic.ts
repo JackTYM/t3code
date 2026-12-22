@@ -24,13 +24,9 @@ export type ThreadActionMenuId =
   | "rename"
   | "regenerate-title"
   | "mark-unread"
-  | "stop-session"
   | "organize"
   | "hand-off"
   | "share-guest"
-  | "start-bot"
-  | "remove-from-crew"
-  | "ungroup-crew"
   | "move-workspace"
   | "continue-elsewhere"
   | "copy"
@@ -127,8 +123,6 @@ export interface ThreadActionMenuState {
   readonly isRegeneratingTitle: boolean;
   /** Archive rejects attached providers, so disable it while running. */
   readonly isRunning: boolean;
-  /** A provider process is attached, so there is something to stop. */
-  readonly hasLiveSession: boolean;
   /** The server marks unread against the latest run's completion, so in-flight runs cannot be. */
   readonly hasCompletedRun: boolean;
   readonly supports: {
@@ -146,14 +140,6 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
-  /** Absent for threads that cannot lead (subagents, side chats) or rows without grouping. */
-  readonly grouping?:
-    | {
-        readonly isBot: boolean;
-        readonly isGrouped: boolean;
-        readonly hasCrew: boolean;
-      }
-    | undefined;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
   readonly shortcutLabel?: (command: KeybindingCommand) => string | null;
 }
@@ -642,31 +628,6 @@ export function buildThreadActionMenuItems(
     ...(state.canShareWithGuest
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest")), icon: "user-plus" }]
       : []),
-    ...(state.grouping === undefined
-      ? []
-      : [
-          ...(state.grouping.isBot
-            ? []
-            : [
-                {
-                  id: "start-bot" as const,
-                  label: resolve(msg("Start a Bot from this thread")),
-                  icon: "bot",
-                },
-              ]),
-          ...(state.grouping.isGrouped
-            ? [
-                {
-                  id: "remove-from-crew" as const,
-                  label: resolve(msg("Remove from group")),
-                  icon: "layers",
-                },
-              ]
-            : []),
-          ...(state.grouping.hasCrew
-            ? [{ id: "ungroup-crew" as const, label: resolve(msg("Ungroup")), icon: "layers" }]
-            : []),
-        ]),
     ...(state.canMoveWorkspace
       ? [
           {
@@ -731,20 +692,6 @@ export function buildThreadActionMenuItems(
       icon: "copy",
       children: copyChildren(state.branch, resolve),
     },
-    // Ending the process is how a thread picks up changed MCP servers, provider
-    // settings and binaries, since sessions read them at spawn. It changes
-    // nothing visible until the next message, so it stays away from lifecycle.
-    ...(state.hasLiveSession
-      ? [
-          {
-            id: "stop-session" as const,
-            // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-            label: "Stop session",
-            icon: "refresh-cw",
-            separatorBefore: true,
-          },
-        ]
-      : []),
     { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
     {
       id: "archive",

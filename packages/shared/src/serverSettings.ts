@@ -658,8 +658,6 @@ export function applyServerSettingsPatch(
           ),
         }
       : {}),
-    // Replaced whole: deepMerge would keep a previous model's options.
-    ...(patch.home !== undefined ? { home: patch.home } : {}),
     ...(patch.defaultModelSelection !== undefined
       ? { defaultModelSelection: patch.defaultModelSelection }
       : {}),
@@ -668,9 +666,6 @@ export function applyServerSettingsPatch(
       : {}),
     ...(patch.speechPostProcessingModelSelection !== undefined
       ? { speechPostProcessingModelSelection: patch.speechPostProcessingModelSelection }
-      : {}),
-    ...(patch.botReviewerModelSelection !== undefined
-      ? { botReviewerModelSelection: patch.botReviewerModelSelection }
       : {}),
     ...(patch.defaultProjectScripts !== undefined
       ? { defaultProjectScripts: patch.defaultProjectScripts }

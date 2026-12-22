@@ -61,7 +61,6 @@ interface LaunchFixtureOptions {
   readonly workspaceRoot: string;
   readonly runSetup?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]["runForThread"];
   readonly taskFolders?: Layer.Layer<TaskFolders.TaskFolders>;
-  readonly homeRoot?: string;
   readonly generateBranchName?: TextGeneration.TextGeneration["Service"]["generateBranchName"];
   readonly serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
 }
@@ -139,7 +138,6 @@ const makeLaunchFixture = (options: LaunchFixtureOptions) => {
           isScratchProject: () => Effect.succeed(false),
           folderForThread: () => Effect.succeedNone,
           namedProjectsRoot: Effect.succeed("/projects"),
-          ...(options.homeRoot === undefined ? {} : { homeRoot: options.homeRoot }),
         }),
       ),
     ),
@@ -850,23 +848,6 @@ it.live("refuses a new worktree whose explicit branch already exists", () =>
       }).pipe(Effect.provide(fixture.layer));
     }),
   ),
-);
-
-it.live("starts only Home's own thread in Home's folder", () =>
-  withGitRepo("launch-home-", ({ repo }) => {
-    const fixture = makeLaunchFixture({ workspaceRoot: repo, homeRoot: repo });
-    return Effect.gen(function* () {
-      const launches = yield* ThreadLaunch.ThreadLaunchService;
-      const refused = yield* launches
-        .launch(launchInput({ command: "command:launch:in-home", thread: "thread:launch:in-home" }))
-        .pipe(Effect.flip);
-      assert.equal(refused._tag, "ThreadLaunchError");
-      const home = yield* launches.launch(
-        launchInput({ command: "command:launch:home", thread: "home:launch" }),
-      );
-      assert.equal(home.threadId, "home:launch");
-    }).pipe(Effect.provide(fixture.layer));
-  }),
 );
 
 it.live(

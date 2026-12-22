@@ -169,18 +169,12 @@ import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as SessionMcpServers from "./mcpServers/SessionMcpServers.ts";
 import * as UiBundleService from "./uiBundles/UiBundleService.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
-import * as BotService from "./bots/BotService.ts";
-import * as BotHoldService from "./bots/BotHoldService.ts";
-import * as BotMailService from "./bots/BotMailService.ts";
-import * as BotSecretGrantService from "./bots/BotSecretGrantService.ts";
-import * as WatcherService from "./bots/WatcherService.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
-import * as HomeService from "./home/HomeService.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
@@ -3415,11 +3409,6 @@ const layerWsRpc = (
         const sessionMcpServers = yield* SessionMcpServers.SessionMcpServers;
         const uiBundles = yield* UiBundleService.UiBundleService;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
-        const bots = yield* BotService.BotService;
-        const botWatchers = yield* WatcherService.WatcherService;
-        const botSecretGrants = yield* BotSecretGrantService.BotSecretGrantService;
-        const botMail = yield* BotMailService.BotMailService;
-        const botHolds = yield* BotHoldService.BotHoldService;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
         const analytics = yield* AnalyticsService.AnalyticsService;
         const originProps = clientAnalyticsProps;
@@ -3429,7 +3418,6 @@ const layerWsRpc = (
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const workflows = yield* Workflows.Workflows;
-        const home = yield* HomeService.HomeService;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
         const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
@@ -3979,11 +3967,6 @@ const layerWsRpc = (
             ),
           [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
             providerSessionManager.subscribePromptSuggestion(input.threadId),
-          [WS_METHODS.homeEnable]: (input) => home.enable(input),
-          [WS_METHODS.homeDisable]: (_input) => home.disable,
-          [WS_METHODS.homeReset]: (_input) => home.reset,
-          [WS_METHODS.homeSetModel]: (input) => home.setModel(input.modelSelection),
-          [WS_METHODS.homeSetRepairProject]: (input) => home.setRepairProject(input.projectId),
           [WS_METHODS.workflowsSubscribe]: (input) =>
             input.changes === true ? workflows.watch : Workflows.wholeLists(workflows.watch),
           [WS_METHODS.workflowsCounts]: (_input) => workflows.counts,
@@ -4219,64 +4202,6 @@ const layerWsRpc = (
           [WS_METHODS.uiBundlesApply]: () => uiBundles.apply,
           [WS_METHODS.uiBundlesRevert]: () => uiBundles.revert,
           [WS_METHODS.uiBundlesConfirmBoot]: (input) => uiBundles.confirmBoot(input),
-          [WS_METHODS.botFilesRead]: (input) => bots.readFiles(input),
-          [WS_METHODS.botFilesWrite]: (input) => bots.writeFile(input),
-          [WS_METHODS.botTasksRead]: (input) => bots.readTasks(input),
-          [WS_METHODS.botTasksSetStatus]: (input) => bots.setTaskStatus(input),
-          [WS_METHODS.botStart]: (input) => bots.start(input),
-          [WS_METHODS.botMailStatus]: ({ threadId }) => botMail.status({ botThreadId: threadId }),
-          [WS_METHODS.botMailSetMailboxes]: (input) => botMail.setMailboxes(input),
-          [WS_METHODS.botMailForget]: ({ threadId, id }) =>
-            botMail.forget({ botThreadId: threadId, id, by: "user" }),
-          [WS_METHODS.botMailClearDropped]: ({ threadId }) =>
-            botMail.clearDropped({ botThreadId: threadId }),
-          [WS_METHODS.botMailBackfill]: (input) => botMail.backfill(input),
-          [WS_METHODS.botMailCreateHook]: ({ threadId }) =>
-            botMail.createHook({ botThreadId: threadId }),
-          [WS_METHODS.botMailRotateHook]: ({ threadId }) =>
-            botMail.rotateHook({ botThreadId: threadId }),
-          [WS_METHODS.botWatcherList]: ({ threadId }) => botWatchers.list(threadId),
-          [WS_METHODS.botWatcherDryRun]: (input) =>
-            botWatchers.dryRun({
-              botThreadId: input.threadId,
-              name: input.name,
-              hash: input.hash,
-              runsOn: input.runsOn,
-            }),
-          [WS_METHODS.botWatcherSetRunsOn]: (input) =>
-            botWatchers.setRunsOn({
-              botThreadId: input.threadId,
-              name: input.name,
-              runsOn: input.runsOn,
-            }),
-          [WS_METHODS.botWatcherPause]: (input) =>
-            botWatchers.pause({ botThreadId: input.threadId, name: input.name }),
-          [WS_METHODS.botWatcherResume]: (input) =>
-            botWatchers.resume({ botThreadId: input.threadId, name: input.name }),
-          [WS_METHODS.botWatcherRemove]: (input) =>
-            botWatchers.removeByUser({ botThreadId: input.threadId, name: input.name }),
-          [WS_METHODS.botSecretGrantList]: ({ threadId }) => botSecretGrants.list(threadId),
-          [WS_METHODS.botSecretGrantSet]: (input) =>
-            botSecretGrants.set({
-              botThreadId: input.threadId,
-              name: input.name,
-              hosts: input.hosts,
-              value: input.value,
-            }),
-          [WS_METHODS.botSecretGrantSetHosts]: (input) =>
-            botSecretGrants.setHosts({
-              botThreadId: input.threadId,
-              name: input.name,
-              hosts: input.hosts,
-              source: input.source,
-            }),
-          [WS_METHODS.botSecretGrantRemove]: (input) =>
-            botSecretGrants.remove({ botThreadId: input.threadId, name: input.name }),
-          [WS_METHODS.botHoldList]: ({ threadId }) => botHolds.list(threadId),
-          [WS_METHODS.botHoldAllow]: (input) =>
-            botHolds.allow({ botThreadId: input.threadId, id: input.id }),
-          [WS_METHODS.botHoldReject]: (input) =>
-            botHolds.reject({ botThreadId: input.threadId, id: input.id }),
           [WS_METHODS.providerMcpSignInStart]: (input) => mcpSignIn.start(input),
           [WS_METHODS.providerMcpSignInComplete]: (input) => mcpSignIn.complete(input),
           [WS_METHODS.mcpGatewayServers]: (input) => mcpSignIn.gatewayServers(input),

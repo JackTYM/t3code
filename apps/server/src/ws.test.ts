@@ -136,15 +136,6 @@ import { projectIdentitiesDigest } from "./orchestration-v2/ShellStream.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
-import * as BotService from "./bots/BotService.ts";
-import * as BotHoldService from "./bots/BotHoldService.ts";
-import * as BotMailService from "./bots/BotMailService.ts";
-import * as BotSecretGrantService from "./bots/BotSecretGrantService.ts";
-import * as EgressProxy from "./bots/EgressProxy.ts";
-import * as RepairService from "./bots/RepairService.ts";
-import * as ScriptSandbox from "./bots/ScriptSandbox.ts";
-import * as WatcherService from "./bots/WatcherService.ts";
-import * as HomeService from "./home/HomeService.ts";
 import * as SessionMcpServers from "./mcpServers/SessionMcpServers.ts";
 import * as ReplyEditService from "./orchestration-v2/ReplyEditService.ts";
 import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor.ts";
@@ -485,22 +476,7 @@ const layerForkServices = Layer.mergeAll(
     Layer.provide(UiBundleStore.layer),
     Layer.provide(layerOfflineUiBundleFeed),
   ),
-  HomeService.layer,
-  BotHoldService.layer,
-  BotMailService.layer,
-  WatcherService.layer,
-).pipe(
-  Layer.provideMerge(
-    Layer.mergeAll(
-      BotSecretGrantService.layer,
-      RepairService.layer,
-      ScriptSandbox.layerOff,
-      EgressProxy.layer,
-      ThreadCommandExecutor.layer,
-    ),
-  ),
-  Layer.provideMerge(BotService.layer),
-);
+).pipe(Layer.provideMerge(ThreadCommandExecutor.layer));
 
 const makeLayerConfigSources = () => {
   const base = ServerEnvironment.layerIdentity.pipe(

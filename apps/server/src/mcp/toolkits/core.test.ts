@@ -35,7 +35,6 @@ import { McpSchema, McpServer } from "effect/ai";
 
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
-import * as BotService from "../../bots/BotService.ts";
 import * as ServerConfig from "../../config.ts";
 import { CodexProviderCapabilities } from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as EffectWorker from "../../orchestration-v2/EffectWorker.ts";
@@ -118,9 +117,6 @@ interface CoreSupportOptions {
   readonly wrapThreads?: (
     real: ThreadManagement.ThreadManagementService["Service"],
   ) => Partial<ThreadManagement.ThreadManagementService["Service"]>;
-  readonly wrapBots?: (
-    real: BotService.BotService["Service"],
-  ) => Partial<BotService.BotService["Service"]>;
   readonly wrapScheduledTasks?: (
     real: ScheduledTaskService.ScheduledTaskService["Service"],
   ) => Partial<ScheduledTaskService.ScheduledTaskService["Service"]>;
@@ -198,18 +194,6 @@ const layerCoreSupport = (options: CoreSupportOptions = {}) => {
             }),
           ),
         ).pipe(Layer.provide(layerSupport));
-  const layerBots =
-    options.wrapBots === undefined
-      ? Layer.empty
-      : Layer.effect(
-          BotService.BotService,
-          Effect.map(BotService.BotService, (real) =>
-            BotService.BotService.of({
-              ...real,
-              ...options.wrapBots!(real),
-            }),
-          ),
-        ).pipe(Layer.provide(layerSupport));
   const layerScheduledTasks =
     options.wrapScheduledTasks === undefined
       ? Layer.empty
@@ -226,7 +210,6 @@ const layerCoreSupport = (options: CoreSupportOptions = {}) => {
   return Layer.mergeAll(
     layerSupport,
     layerThreads,
-    layerBots,
     layerScheduledTasks,
     DocumentText.layer.pipe(Layer.provide(layerSupport)),
     FetchHttpClient.layer,
@@ -652,51 +635,6 @@ it.effect(
       ),
     );
   },
-);
-
-const noted: Array<unknown> = [];
-
-it.effect(
-  "a Bot's own model change is noted for the server to give back, another thread's is not",
-  () =>
-    Effect.gen(function* () {
-      const server = yield* McpServer.McpServer;
-      const call = (args: Record<string, unknown>) =>
-        server.callTool({ name: "t3_thread_configure", arguments: args }).pipe(
-          Effect.provideService(McpInvocationContext.McpInvocationContext, {
-            ...scope,
-            thread: { ...scope.thread!, bot: true },
-          }),
-          Effect.provideService(McpSchema.McpServerClient, client),
-        );
-      const opus = { instanceId: "codex", model: "gpt-5-pro" };
-
-      // Omitting `threadId` is the caller's own thread.
-      expect((yield* call({ modelSelection: opus })).isError).toBe(false);
-      expect((yield* call({ threadId, modelSelection: opus })).isError).toBe(false);
-      expect((yield* call({ threadId: "crew-thread", modelSelection: opus })).isError).toBe(false);
-      expect((yield* call({ threadId })).isError).toBe(false);
-      expect(noted).toEqual([
-        { threadId, before: { instanceId: "codex", model: "gpt-5" }, after: opus },
-        { threadId, before: { instanceId: "codex", model: "gpt-5" }, after: opus },
-      ]);
-    }).pipe(
-      Effect.provide(
-        layerThreadServer({
-          seedThreads: [
-            McpToolAccessTestkit.liveThreadShell(threadId, { activeRunId: RunId.make("run:bot") }),
-            McpToolAccessTestkit.liveThreadShell(ThreadId.make("crew-thread")),
-          ],
-          wrapThreads: () => ({ dispatch: () => Effect.succeed({ sequence: 1 } as never) }),
-          wrapBots: () => ({
-            noteOwnModelChange: (change) =>
-              Effect.sync(() => {
-                noted.push(change);
-              }),
-          }),
-        }),
-      ),
-    ),
 );
 
 it.effect("a read-only client reads threads and is refused every write before it runs", () => {

@@ -49,13 +49,7 @@ const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 
 // Break mentions before provider CLI parsing, including currency signs, embedded @, commands, context links and frame tags.
 // Checked with Claude Code 2.1.296, Codex 0.162.1, Pi 1.2.0 and dsh 0.2.0-rc.2; others may parse more.
-const MENTION =
-  /[\p{Sc}@]|(?<=^|\s)\/(?=[^\s/]+(?:\s|$))|t3-context(?=:)|(?:webhook|watcher)(?=-data)/giu;
-
-/** Wraps untrusted text in `<tag>` with its mentions broken. The caller picks an unpredictable tag. */
-export function frameUntrustedText(tag: string, text: string): string {
-  return `<${tag}>${text.replace(MENTION, "$&\u2060")}</${tag}>`;
-}
+const MENTION = /[\p{Sc}@]|(?<=^|\s)\/(?=[^\s/]+(?:\s|$))|t3-context(?=:)|webhook(?=-data)/giu;
 
 // The string constructor drops one leading "?", which in bare query or form text is data.
 const parseParams = (text: string) => new URLSearchParams(`?${text}`);
@@ -214,7 +208,7 @@ export function renderWebhookPrompt(
     if (text === "") return "";
     if (raw) return text;
     framed = true;
-    return frameUntrustedText(tag, text);
+    return `<${tag}>${text.replace(MENTION, "$&\u2060")}</${tag}>`;
   });
   if (!framed) return { prompt, missing };
   return {

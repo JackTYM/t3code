@@ -48,7 +48,6 @@ import * as RemoteDelegation from "../src/peer/RemoteDelegation.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../src/processRunner.ts";
-import * as BotService from "../src/bots/BotService.ts";
 import * as SessionMcpServers from "../src/mcpServers/SessionMcpServers.ts";
 import * as ManagedProjectFolders from "../src/project/ManagedProjectFolders.ts";
 import * as ProjectCloneTracker from "../src/project/ProjectCloneTracker.ts";
@@ -168,7 +167,6 @@ const layerLaunch = ThreadLaunch.layer.pipe(Layer.provideMerge(layerProjectOrche
  */
 export const layerMcpToolkitSupport = Layer.mergeAll(
   ScheduledTaskService.layer,
-  BotService.layer,
   SessionMcpServers.layer,
 ).pipe(Layer.provideMerge(layerLaunch));
 

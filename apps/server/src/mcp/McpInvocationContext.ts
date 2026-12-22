@@ -36,16 +36,6 @@ export interface McpThreadCaller {
   readonly providerInstanceId: ProviderInstanceId;
   /** A delegated child task; its parent owns the work it hands back. */
   readonly subagent?: boolean;
-  /**
-   * The thread was created as a Bot (Home among them). Fixed for its life, so it decides what is
-   * listed; Bot tools still check on every call that it is a live Bot right now.
-   */
-  readonly bot?: boolean;
-  /**
-   * A child a Bot started to read untrusted mail. Fixed for its life: it lists, and may call,
-   * only `t3_bot_mail_read` (`McpHttpServer` hides every other tool from it).
-   */
-  readonly mailReader?: boolean;
 }
 
 export interface McpClientCaller {
@@ -262,54 +252,11 @@ export const listedWithCodeMode = (): boolean => {
   return scope?.thread !== undefined && scope.capabilities.has("code-mode");
 };
 
-const isBotCaller = (thread: McpThreadCaller | undefined) =>
-  thread?.bot === true && thread.subagent !== true;
-
-/**
- * `McpSchema.EnabledWhen` for a Bot's own tools: only a Bot thread lists them, so ordinary
- * threads pay nothing for them. Discovery only; the handlers check the Bot on every call.
- */
-export const hiddenFromNonBots = (): boolean => {
-  const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return isBotCaller(scope?.thread);
-};
-
-/**
- * `McpSchema.EnabledWhen` for reading an email body: only the restricted child a Bot starts for
- * it lists the tool. Discovery only; the handler checks the caller on every call.
- */
-export const hiddenFromNonMailReaders = (): boolean => {
-  const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.thread?.mailReader === true;
-};
-
-/**
- * `McpSchema.EnabledWhen` for tools only another T3 Code environment's peer link calls. Discovery
- * only; `McpToolAccess.runsForLinkedPeer` checks every call.
- */
-export const hiddenFromUnlinked = (): boolean => {
-  const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.client?.linked === true;
-};
-
 /** `McpSchema.EnabledWhen` for tools only a client outside a thread drives, such as the CLI. */
 export const hiddenFromThreads = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.thread === undefined;
-};
-
-/**
- * `McpSchema.EnabledWhen` for workflow tools: outside clients and the CLI see them, and so do Bots
- * while Workflows are on. No other thread does.
- */
-export const hiddenFromThreadsExceptBots = (): boolean => {
-  const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.thread === undefined || (isBotCaller(scope.thread) && scope.workflows === true);
 };
 
 /**

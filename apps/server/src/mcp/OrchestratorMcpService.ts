@@ -1,7 +1,6 @@
 import { graphemePrefix, graphemeSegmenter } from "../utils/graphemePrefix.ts";
 
 import {
-  isHomeThreadId,
   CommandId,
   ProviderDriverKind,
   type RunId,
@@ -3338,19 +3337,12 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
-      const mailReader = input.role === "mail-reader";
       const title = firstLineTitle(input.title);
       const environmentId =
         input.target === undefined
           ? undefined
           : PeerForwarding.remoteTarget(callerScope, input.target.environmentId);
       if (input.target !== undefined && environmentId !== undefined) {
-        if (mailReader) {
-          return yield* failure(
-            "invalid_request",
-            "A mail reader runs in this environment, where the mail is. Omit target.environmentId.",
-          );
-        }
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
         // The task's child runs as an ordinary thread there; this thread keeps the task.
@@ -3364,12 +3356,6 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
-      if (mailReader && parent.thread.botConfig == null) {
-        return yield* failure(
-          "capability_denied",
-          'Only a Bot starts a mail reader: role "mail-reader" is for reading the user\'s forwarded email.',
-        );
-      }
       if (
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId
@@ -3408,10 +3394,9 @@ const make = Effect.gen(function* () {
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
       });
-      // A reader pauses for approval whatever was asked; the sandbox below it is the real limit.
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
-        mailReader ? "approval-required" : input.runtimeMode,
+        input.runtimeMode,
         target,
       );
       const interactionMode = yield* resolveInteractionMode(
@@ -3522,7 +3507,6 @@ const make = Effect.gen(function* () {
               modelSelection: target.modelSelection,
               runtimeMode,
               interactionMode,
-              ...(mailReader ? { mailReader: true } : {}),
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
               // Async delegations wake the parent on every child terminal; wait
               // delegations deliver through the blocking tool call until `awaitTask`
@@ -3800,12 +3784,6 @@ const make = Effect.gen(function* () {
     createThreads: Effect.fn("OrchestratorMcpService.createThreads")(
       function* (callerScope, input) {
         const { scope, parent } = yield* loadThreadCaller(callerScope, "create_threads");
-        if (isHomeThreadId(parent.thread.id)) {
-          return yield* failure(
-            "invalid_request",
-            "Home's folder takes no other threads. Use `t3_thread_launch` with a `projectId` or `scratch: true`.",
-          );
-        }
         const parentRun = ThreadManagementService.latestActiveRun(parent);
         if (
           parentRun === undefined ||
@@ -3904,7 +3882,7 @@ const make = Effect.gen(function* () {
                     ? {}
                     : { toolOverrides: parent.thread.toolOverrides }),
                   ...(parent.thread.linkOrigin === undefined
-                    ? { groupedUnderThreadId: parent.thread.id }
+                    ? {}
                     : { linkOrigin: parent.thread.linkOrigin }),
                   ...(initialMessage === undefined ? {} : { initialMessage }),
                 })

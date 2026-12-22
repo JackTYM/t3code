@@ -11,21 +11,6 @@ Click **Set up** next to Claude Code on the Welcome page, or open Claude Code in
 - **Sign-in method**: Choose **Claude subscription** or **Anthropic Console**.
 - You can still run `claude auth login` yourself, or choose **Do it in a terminal instead**. See [provider setup](./install.md#providers).
 
-## Plan with Opus, build with Sonnet
-
-**Claude Opus Planning · Sonnet** in the model picker is a policy rather than a
-single model: Claude plans with Opus and does the building with Sonnet. Choose it
-when you want the stronger model shaping the approach without running it for the whole
-session. It needs a Claude Code version that supports `opusplan`.
-
-The Opus half applies only while the composer is set to **Plan**. In **Build** the same
-selection runs as ordinary Sonnet, and nothing in the thread marks the difference.
-Planning also falls back to Sonnet once a conversation grows past roughly 200,000
-tokens.
-
-Usage limits count against whichever model a turn actually used, so a planning turn can
-draw down a different limit than a build turn.
-
 ## Multiple accounts and presets
 
 Isolate separate Claude accounts or router presets with distinct `CLAUDE_CONFIG_DIR` directories:

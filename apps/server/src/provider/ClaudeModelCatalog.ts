@@ -14,7 +14,6 @@ import {
   getProviderOptionDescriptors,
   readCustomModelEntries,
 } from "@t3tools/shared/model";
-import { createModelCapabilities } from "@t3tools/shared/model";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 
 import {
@@ -33,13 +32,6 @@ export interface ClaudeCatalogModel {
   readonly model: ServerProviderModel;
   readonly runtime: ClaudeCodeProfile;
   readonly compatibility: ClaudeCodeCompatibility;
-  /**
-   * Offered only to accounts that report the model (see
-   * `resolveClaudeModelsForVersion`). Still resolvable by slug or alias either
-   * way, so a thread already on one keeps working when the account cannot be
-   * checked.
-   */
-  readonly accountGated?: boolean;
   /** What to send Claude Code instead of the slug, from its own model list. */
   readonly apiModel?: string;
 }
@@ -69,79 +61,6 @@ function tryResolveClaudeModelCatalog(
   return {
     models,
   };
-}
-
-/**
- * Models added on top of the published catalog; not in `model-manifest.json` because
- * refetching it would drop them. `accountGated` ones are org-limited and never listed by the
- * Claude CLI, so they cannot come from a probe.
- */
-const CODE_DEFINED_CLAUDE_MODELS: ReadonlyArray<ClaudeCatalogModel> = [
-  {
-    accountGated: true,
-    model: {
-      slug: "claude-mythos-5-1",
-      name: "Claude Mythos 5.1",
-      aliases: ["mythos", "mythos-5.1", "claude-mythos-5.1"],
-      isCustom: false,
-      capabilities: createModelCapabilities({
-        optionDescriptors: [
-          {
-            id: "effort",
-            label: "Reasoning",
-            type: "select",
-            options: [
-              { id: "low", label: "Low" },
-              { id: "medium", label: "Medium" },
-              { id: "high", label: "High", isDefault: true },
-              { id: "xhigh", label: "Extra High" },
-              { id: "max", label: "Max" },
-            ],
-          },
-        ],
-      }),
-    },
-    runtime: { contextWindowTokens: { "1m": 1_000_000 } },
-    compatibility: { minVersion: "2.1.257" },
-  },
-  {
-    // The CLI's `opusplan` alias: Opus in plan mode, Sonnet otherwise. Capabilities are
-    // what both share, and both have a fixed 1M context window. The slug is passed
-    // through as the SDK model id.
-    model: {
-      slug: "opusplan",
-      name: "Claude Opus Planning · Sonnet",
-      shortName: "Opus Plan",
-      isCustom: false,
-      capabilities: createModelCapabilities({
-        optionDescriptors: [
-          {
-            id: "effort",
-            label: "Reasoning",
-            type: "select",
-            options: [
-              { id: "low", label: "Low" },
-              { id: "medium", label: "Medium" },
-              { id: "high", label: "High", isDefault: true },
-              { id: "xhigh", label: "Extra High" },
-              { id: "max", label: "Max" },
-              { id: "ultrathink", label: "Ultrathink" },
-            ],
-            promptInjectedValues: ["ultrathink"],
-          },
-        ],
-      }),
-    },
-    runtime: { effortMap: { ultrathink: null }, fixedContextWindowTokens: 1_000_000 },
-    compatibility: { minVersion: "2.1.270" },
-  },
-];
-
-/** Adds the code-defined models a resolved catalog does not already define itself. */
-function withCodeDefinedModels(catalog: ClaudeModelCatalog): ClaudeModelCatalog {
-  const known = new Set(catalog.models.map((entry) => entry.model.slug));
-  const missing = CODE_DEFINED_CLAUDE_MODELS.filter((entry) => !known.has(entry.model.slug));
-  return missing.length === 0 ? catalog : { models: [...catalog.models, ...missing] };
 }
 
 // The manifest keeps Ultracode as an effort level because released servers read it from main.
@@ -193,13 +112,13 @@ export function withUltracodeToggle(
 export function resolveClaudeModelCatalog(
   catalog: ModelCatalog.ProviderCatalog | undefined,
 ): ClaudeModelCatalog {
-  return withCodeDefinedModels(
+  return (
     tryResolveClaudeModelCatalog(catalog) ??
-      tryResolveClaudeModelCatalog(
-        resolveProviderCatalog(BUNDLED_MODEL_MANIFEST, CLAUDE) ?? undefined,
-      ) ?? {
-        models: [],
-      },
+    tryResolveClaudeModelCatalog(
+      resolveProviderCatalog(BUNDLED_MODEL_MANIFEST, CLAUDE) ?? undefined,
+    ) ?? {
+      models: [],
+    }
   );
 }
 
@@ -354,13 +273,6 @@ export function resolveClaudeCatalogModel(
   );
 }
 
-/** The models anyone may use, for lists built before an account is known. */
-export function listUngatedClaudeModels(
-  catalog: ClaudeModelCatalog,
-): ReadonlyArray<ClaudeCatalogModel["model"]> {
-  return catalog.models.filter((entry) => !entry.accountGated).map((entry) => entry.model);
-}
-
 // Cloud backends decorate first-party ids: Bedrock adds a region prefix and a
 // version ("us.anthropic.claude-opus-4-6-v1"), Vertex adds "@<date>".
 function stripClaudeBackendDecoration(wireModel: string): string {
@@ -438,21 +350,12 @@ function isVersionSupported(
   );
 }
 
-/**
- * `accountModelIds` lists what the signed-in account may use. Gated models are
- * left out unless it is supplied and names them.
- */
 export function resolveClaudeModelsForVersion(
   catalog: ClaudeModelCatalog,
   version: string | null | undefined,
-  accountModelIds?: ReadonlySet<string>,
 ): ReadonlyArray<ClaudeCatalogModel["model"]> {
   return catalog.models
-    .filter(
-      (entry) =>
-        isVersionSupported(entry.compatibility, version) &&
-        (!entry.accountGated || accountModelIds?.has(entry.model.slug) === true),
-    )
+    .filter((entry) => isVersionSupported(entry.compatibility, version))
     .map((entry) => entry.model);
 }
 
@@ -461,14 +364,9 @@ export function resolveClaudeUpdateRequiredModels(
   version: string | null | undefined,
 ): ReadonlyArray<ServerProviderUpdateRequiredModel> {
   if (!version) return [];
-  return catalog.models.flatMap(({ model, compatibility, accountGated }) => {
+  return catalog.models.flatMap(({ model, compatibility }) => {
     const minVersion = compatibility.minVersion;
-    if (
-      accountGated ||
-      model.isLegacy ||
-      !minVersion ||
-      compareSemverVersions(version, minVersion) >= 0
-    ) {
+    if (model.isLegacy || !minVersion || compareSemverVersions(version, minVersion) >= 0) {
       return [];
     }
     return [
@@ -495,7 +393,6 @@ export function formatClaudeVersionUpgradeMessage(
   const unavailable = catalog.models
     .filter(
       (entry) =>
-        !entry.accountGated &&
         entry.compatibility.minVersion &&
         (!version || compareSemverVersions(version, entry.compatibility.minVersion) < 0),
     )

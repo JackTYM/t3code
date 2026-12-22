@@ -30,7 +30,6 @@ import {
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import * as RpcTest from "effect/rpc/RpcTest";
 
@@ -123,72 +122,6 @@ describe("RPC authorization scopes", () => {
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthTerminalOperateScope);
     }
-  });
-
-  it("lets readers see a Bot's memory but only operators change it, start Bots, or steer Home", () => {
-    expect(requiredScopeForRpcMethod(WS_METHODS.botFilesRead)).toBe(AuthOrchestrationReadScope);
-    expect(requiredScopeForRpcMethod(WS_METHODS.botTasksRead)).toBe(AuthOrchestrationReadScope);
-    for (const method of [
-      WS_METHODS.botFilesWrite,
-      WS_METHODS.botTasksSetStatus,
-      WS_METHODS.botStart,
-      WS_METHODS.homeEnable,
-      WS_METHODS.homeDisable,
-      WS_METHODS.homeReset,
-      WS_METHODS.homeSetModel,
-      WS_METHODS.homeSetRepairProject,
-    ]) {
-      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
-    }
-  });
-
-  it("lets readers see a Bot's mail status, but choosing mailboxes, forgetting, pulling or setting up the hook takes operate", () => {
-    expect(requiredScopeForRpcMethod(WS_METHODS.botMailStatus)).toBe(AuthOrchestrationReadScope);
-    for (const method of [
-      WS_METHODS.botMailSetMailboxes,
-      WS_METHODS.botMailForget,
-      WS_METHODS.botMailClearDropped,
-      WS_METHODS.botMailBackfill,
-      WS_METHODS.botMailCreateHook,
-      WS_METHODS.botMailRotateHook,
-    ]) {
-      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
-    }
-  });
-
-  it("lets readers list a Bot's watchers, but running one takes terminal access", () => {
-    expect(requiredScopeForRpcMethod(WS_METHODS.botWatcherList)).toBe(AuthOrchestrationReadScope);
-    // A watcher is a script this server runs: dry-running, moving or resuming it is running code.
-    for (const method of [
-      WS_METHODS.botWatcherDryRun,
-      WS_METHODS.botWatcherSetRunsOn,
-      WS_METHODS.botWatcherResume,
-    ]) {
-      expect(requiredScopeForRpcMethod(method)).toBe(AuthTerminalOperateScope);
-    }
-    // Pausing or removing a watcher runs nothing new.
-    for (const method of [WS_METHODS.botWatcherPause, WS_METHODS.botWatcherRemove]) {
-      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
-    }
-  });
-
-  it("lets readers list a Bot's secret grants, but giving or taking one back is operating threads", () => {
-    expect(requiredScopeForRpcMethod(WS_METHODS.botSecretGrantList)).toBe(
-      AuthOrchestrationReadScope,
-    );
-    for (const method of [
-      WS_METHODS.botSecretGrantSet,
-      WS_METHODS.botSecretGrantSetHosts,
-      WS_METHODS.botSecretGrantRemove,
-    ]) {
-      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
-    }
-  });
-
-  it("lets readers list the actions a Bot holds, but allowing one takes terminal access", () => {
-    expect(requiredScopeForRpcMethod(WS_METHODS.botHoldList)).toBe(AuthOrchestrationReadScope);
-    expect(requiredScopeForRpcMethod(WS_METHODS.botHoldAllow)).toBe(AuthTerminalOperateScope);
-    expect(requiredScopeForRpcMethod(WS_METHODS.botHoldReject)).toBe(AuthOrchestrationOperateScope);
   });
 
   it("still lets readers load settings the way installed Swift clients ask", () => {
@@ -850,98 +783,6 @@ it.effect("answering a secret request with a reference needs provider management
       yield* manageOnly[WS_METHODS.secretsAnswerRequest]({ ...request, answer: reference }).pipe(
         Effect.flip,
       ),
-    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
-  }),
-);
-
-it.effect("giving a Bot a secret grant by reference needs provider management", () =>
-  Effect.gen(function* () {
-    const group = WsRpcGroup.omit(
-      ...[...WsRpcGroup.requests.keys()].filter(
-        (
-          tag,
-        ): tag is Exclude<
-          keyof typeof RPC_REQUIRED_SCOPES,
-          | typeof WS_METHODS.botSecretGrantSet
-          | typeof WS_METHODS.botSecretGrantSetHosts
-          | typeof WS_METHODS.botSecretGrantRemove
-        > =>
-          tag !== WS_METHODS.botSecretGrantSet &&
-          tag !== WS_METHODS.botSecretGrantSetHosts &&
-          tag !== WS_METHODS.botSecretGrantRemove,
-      ),
-    );
-    const handled: string[] = [];
-    const handlers = Layer.mergeAll(
-      group.toLayerHandler(WS_METHODS.botSecretGrantSet, ({ value }) =>
-        Effect.sync(() => {
-          handled.push(value.type);
-        }),
-      ),
-      group.toLayerHandler(WS_METHODS.botSecretGrantSetHosts, ({ source }) =>
-        Effect.sync(() => {
-          handled.push(`hosts:${source}`);
-        }),
-      ),
-      group.toLayerHandler(WS_METHODS.botSecretGrantRemove, () =>
-        Effect.sync(() => {
-          handled.push("remove");
-        }),
-      ),
-    );
-    const clientWith = (...scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
-      RpcTest.makeClient(group).pipe(
-        Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
-      );
-    const base = {
-      threadId: ThreadId.make("thread"),
-      name: "GITHUB_TOKEN",
-      hosts: ["api.github.com"],
-    };
-    const reference = {
-      ...base,
-      value: {
-        type: "reference" as const,
-        reference: {
-          provider: SecretProviderId.make("personal"),
-          reference: "op://Private/GitHub/token",
-        },
-      },
-    };
-    const stored = {
-      ...base,
-      value: { type: "stored" as const, secret: Redacted.make("typed-value") },
-    };
-
-    // A reference has the server read a secret the caller names, so operating threads is not enough.
-    const operate = yield* clientWith(AuthOrchestrationOperateScope);
-    expect(yield* operate[WS_METHODS.botSecretGrantSet](reference).pipe(Effect.flip)).toMatchObject(
-      { requiredPermission: AuthProvidersManageScope },
-    );
-    expect(handled).toEqual([]);
-    yield* operate[WS_METHODS.botSecretGrantSet](stored);
-    yield* operate[WS_METHODS.botSecretGrantRemove]({ threadId: base.threadId, name: base.name });
-    expect(handled).toEqual(["stored", "remove"]);
-
-    const manage = yield* clientWith(AuthOrchestrationOperateScope, AuthProvidersManageScope);
-    yield* manage[WS_METHODS.botSecretGrantSet](reference);
-    expect(handled).toEqual(["stored", "remove", "reference"]);
-    const manageOnly = yield* clientWith(AuthProvidersManageScope);
-    expect(
-      yield* manageOnly[WS_METHODS.botSecretGrantSet](reference).pipe(Effect.flip),
-    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
-
-    // Changing hosts keeps the value, but where a reference's secret may go is still its owner's call.
-    const hostsOf = (source: "stored" | "reference") => ({ ...base, source });
-    handled.length = 0;
-    expect(
-      yield* operate[WS_METHODS.botSecretGrantSetHosts](hostsOf("reference")).pipe(Effect.flip),
-    ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
-    yield* operate[WS_METHODS.botSecretGrantSetHosts](hostsOf("stored"));
-    yield* manage[WS_METHODS.botSecretGrantSetHosts](hostsOf("reference"));
-    expect(handled).toEqual(["hosts:stored", "hosts:reference"]);
-    expect(
-      yield* manageOnly[WS_METHODS.botSecretGrantSetHosts](hostsOf("reference")).pipe(Effect.flip),
     ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
   }),
 );

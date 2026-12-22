@@ -10,18 +10,6 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as PullRequestWatchReactor from "./orchestration-v2/PullRequestWatchReactor.ts";
 import * as DelegatedTaskQuestionReactor from "./orchestration-v2/DelegatedTaskQuestionReactor.ts";
-import * as BotHoldService from "./bots/BotHoldService.ts";
-import * as BotMailService from "./bots/BotMailService.ts";
-import * as BotService from "./bots/BotService.ts";
-import * as BotDeletionReactor from "./bots/BotDeletionReactor.ts";
-import * as BotWakeReactor from "./bots/BotWakeReactor.ts";
-import * as RepairMergeGuard from "./bots/RepairMergeGuard.ts";
-import * as BotSecretGrantService from "./bots/BotSecretGrantService.ts";
-import * as EgressProxy from "./bots/EgressProxy.ts";
-import * as ScriptSandbox from "./bots/ScriptSandbox.ts";
-import * as RepairService from "./bots/RepairService.ts";
-import * as WatcherService from "./bots/WatcherService.ts";
-import * as HomeService from "./home/HomeService.ts";
 import * as MilestoneHub from "./milestones/MilestoneHub.ts";
 import * as OrchestrationMilestones from "./milestones/OrchestrationMilestones.ts";
 // Effect wraps this raw Node HTTP server after its startup and write-error guards attach.
@@ -125,7 +113,6 @@ import * as ProviderInstanceRegistryHydration from "./provider/ProviderInstanceR
 import * as ProviderHostPathWatcher from "./provider/ProviderHostPathWatcher.ts";
 import * as ProjectSettingsOverrideSweep from "./provider/ProjectSettingsOverrideSweep.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
-import * as MailAppReader from "./mail/MailAppReader.ts";
 import * as CodeModeService from "./codemode/CodeModeService.ts";
 import * as CodeModeMcpBridge from "./codemode/mcp/McpToolBridge.ts";
 import * as McpHttpServer from "./mcp/McpHttpServer.ts";
@@ -225,7 +212,6 @@ import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as CodexManagedTokenBroker from "./provider/CodexManagedTokenBroker.ts";
 import * as WebhookRoute from "./scheduledTasks/webhookRoute.ts";
 import * as RelayDeliveryProof from "./scheduledTasks/RelayDeliveryProof.ts";
-import * as Scheduler from "./scheduling/Scheduler.ts";
 import * as HeldHooksWaker from "./relay/HeldHooksWaker.ts";
 import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
@@ -874,29 +860,6 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* (yield* OrchestrationMilestones.OrchestrationMilestones).start();
     }),
   ).pipe(Layer.provide(OrchestrationMilestones.layer), Layer.provide(ProjectionStoreV2.layer)),
-  Layer.effectDiscard(
-    BotWakeReactor.BotWakeReactor.pipe(Effect.flatMap((reactor) => reactor.start())),
-  ).pipe(Layer.provide(BotWakeReactor.layer)),
-  Layer.effectDiscard(
-    BotDeletionReactor.BotDeletionReactor.pipe(Effect.flatMap((reactor) => reactor.start())),
-  ).pipe(Layer.provide(BotDeletionReactor.layer)),
-  // Watcher scripts run for free on their interval; only a trip wakes a Bot.
-  Layer.effectDiscard(
-    WatcherService.WatcherService.pipe(Effect.flatMap((watchers) => watchers.start())),
-  ),
-  // Health signals saved but not yet queued when the server last stopped go out once it is up.
-  Layer.effectDiscard(
-    RepairService.RepairService.pipe(
-      Effect.flatMap((repair) => ServerActivation.forkParked(repair.start())),
-    ),
-  ),
-  // Mail forwarded to the Bot's webhook lands in its mail store, and the digest wakes it.
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      yield* (yield* BotMailService.BotMailService).start();
-      yield* BotMailService.registerDeliveryHook;
-    }),
-  ),
   ProviderUsageLimitsIngestion.layer,
   layerProviderInstallationRefresh,
   ProviderInstallation.layer,
@@ -928,39 +891,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     }),
   ),
 ).pipe(
-  // Bots (Home among them) are read by WebSocket, MCP and the wake reactor above; they launch
-  // through the runtime.
-  Layer.provideMerge(
-    HomeService.layer.pipe(
-      // The watchers' own service, so WebSocket and MCP reach what the loop above runs. It sits
-      // below the Bot service it needs.
-      Layer.provideMerge(
-        BotMailService.layer.pipe(
-          Layer.provide(Scheduler.layer),
-          Layer.provide(PeerMcpClient.layer.pipe(Layer.provide(PeerLinks.layer))),
-        ),
-      ),
-      Layer.provideMerge(
-        WatcherService.layer.pipe(
-          Layer.provide(Scheduler.layer),
-          // The same instances the routes use, by layer memoization: a watcher on a linked
-          // environment calls it through the link the rest of the server keeps alive.
-          Layer.provide(PeerMcpClient.layer.pipe(Layer.provide(PeerLinks.layer))),
-          Layer.provide(ScriptSandbox.layer),
-          Layer.provide(EgressProxy.layer),
-        ),
-      ),
-      // What the user lets a Bot's scripts use; the watchers read it when they run.
-      Layer.provideMerge(BotSecretGrantService.layer),
-      // Holds a Bot's consequential calls while email influences its turn; WebSocket lists them.
-      // It asks which threads are repair crews, so it sits above the repair service.
-      Layer.provideMerge(BotHoldService.layer),
-      // Tells a Bot when its own machinery fails; the watchers and the wake reactor report to it.
-      Layer.provideMerge(RepairService.layer),
-      Layer.provideMerge(BotService.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
-      Layer.provideMerge(layerOrchestrationApplication),
-    ),
-  ),
+  Layer.provideMerge(layerOrchestrationApplication),
   // One hub, which the feeders above and the workflow store inside the runtime publish to.
   Layer.provideMerge(MilestoneHub.layer),
   Layer.provideMerge(Layer.merge(layerTaskFolders, LayoutCommandApprovalWrites.layer)),
@@ -1127,13 +1058,9 @@ const layerMakeRoutes = Layer.mergeAll(
     Layer.provide(CodeModeService.layer),
     // Lets a script reach the user's own MCP servers through the live session.
     Layer.provide(CodeModeMcpBridge.layer),
-    // Checks a repair crew's merge; reads through the pull request service provided below.
-    Layer.provide(RepairMergeGuard.layer),
     Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
     Layer.provide(McpOAuth.layerMcpClientAuthenticator),
     Layer.provide(ProjectionStoreV2.layer),
-    // Read only when a linked environment calls t3_mail_backfill.
-    Layer.provide(MailAppReader.layer),
   ),
   // Follows delegated tasks running in linked environments, including after a restart.
   Layer.effectDiscard(

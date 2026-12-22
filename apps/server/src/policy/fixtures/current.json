@@ -14,7 +14,6 @@
     },
     "backgroundActivityProfile": { "value": "balanced", "locked": true },
     "backgroundCompactionEnabled": { "value": false, "locked": true },
-    "botReviewerModelSelection": { "value": null, "locked": true },
     "branchNameInstructions": { "value": "", "locked": true },
     "branchNamePrefix": { "value": "corp", "locked": false },
     "branchNamingMode": { "value": "static", "locked": true },
@@ -60,15 +59,6 @@
     "guestSharingEnabled": { "value": false, "locked": true },
     "hiddenThreadTags": { "value": [], "locked": true },
     "hideTaggedThreads": { "value": false, "locked": true },
-    "home": {
-      "value": {
-        "enabled": false,
-        "threadId": null,
-        "modelSelection": null,
-        "repairProjectId": null
-      },
-      "locked": true
-    },
     "idleCompaction": { "value": "off", "locked": true },
     "keepAwakeWhileAgentsWork": { "value": true, "locked": true },
     "mcpGatewayEnabled": { "value": false, "locked": true },

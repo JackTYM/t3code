@@ -313,10 +313,6 @@ export function startThreadNotifications(
     );
     const delegatedUnderParent = registry.get(environmentThreadShells.delegatedUnderParentAtom);
     const changed: Array<[NotificationState | undefined, NotificationState]> = [];
-    // A Bot that mutes its crew hears only what its crew asks, never that it finished.
-    const mutingBotIds = new Set(
-      threads.flatMap((thread) => (thread.botConfig?.muteChildren === true ? [thread.id] : [])),
-    );
     for (const rawThread of threads) {
       if (
         isShownUnderParent(
@@ -384,9 +380,7 @@ export function startThreadNotifications(
         quiet:
           state.raw.latestRunStopRequested === true ||
           state.raw.latestRunQuiet === true ||
-          !inProjectScope(environmentId, state.thread) ||
-          (state.raw.groupedUnderThreadId != null &&
-            mutingBotIds.has(state.raw.groupedUnderThreadId)),
+          !inProjectScope(environmentId, state.thread),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }

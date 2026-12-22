@@ -80,7 +80,6 @@ import {
   type DispatchModeRefusal,
 } from "../orchestration-v2/DispatchModeLimit.ts";
 import {
-  OrchestratorDispatchError,
   OrchestratorProjectionError,
   OrchestratorThreadAboveModeLimitError,
 } from "../orchestration-v2/Orchestrator.ts";
@@ -2961,76 +2960,6 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       ),
   );
 
-  it.effect.each([
-    { botConfig: { enabled: true, muteChildren: false } },
-    { botConfig: null },
-  ] as const)(
-    "starts a mail reader only for a Bot, and always as a marked, supervised child (parent botConfig: $botConfig)",
-    ({ botConfig }) =>
-      Effect.gen(function* () {
-        const dispatched: Array<{ readonly mailReader?: boolean; readonly runtimeMode?: string }> =
-          [];
-        const layerTest = layerOrchestratorMcp({
-          providers: [
-            providerSnapshot({
-              instanceId: codexInstanceId,
-              driver: ProviderDriverKind.make("codex"),
-              model: "gpt-5.4",
-            }),
-          ],
-          adapterInstanceIds: [codexInstanceId],
-          wrapProjects: (real) =>
-            ProjectService.ProjectService.of({ ...real, getById: () => Effect.succeedNone }),
-          wrapThreads: (real) =>
-            ThreadManagementService.ThreadManagementService.of({
-              ...real,
-              hasReceipt: () => Effect.succeed(false),
-              getThreadRecords: () =>
-                Effect.succeed({
-                  ...parentProjection([]),
-                  thread: { ...parentProjection([]).thread, botConfig },
-                } as unknown as OrchestrationV2ThreadProjection),
-              dispatch: (command) =>
-                Effect.sync(() => {
-                  dispatched.push(command as never);
-                }).pipe(
-                  Effect.andThen(
-                    Effect.fail(
-                      new OrchestratorDispatchError({
-                        commandId: command.commandId,
-                        commandType: command.type,
-                        cause: new Error("stop here"),
-                      }) as never,
-                    ),
-                  ),
-                ),
-            }),
-        });
-        const error = yield* Effect.gen(function* () {
-          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service
-            .delegateTask(scope, {
-              task: "Read #7.",
-              role: "mail-reader",
-              // A reader is supervised whatever the Bot asks for, and the parent here is full access.
-              runtimeMode: "full-access",
-              mode: "async",
-              clientRequestId: "delegate-mail-reader",
-            })
-            .pipe(Effect.flip);
-        }).pipe(Effect.provide(layerTest));
-        if (botConfig === null) {
-          assert.equal(error.code, "capability_denied");
-          assert.deepEqual(dispatched, []);
-          return;
-        }
-        assert.equal(error.code, "orchestration_error");
-        assert.equal(dispatched.length, 1);
-        assert.equal(dispatched[0]?.mailReader, true);
-        assert.equal(dispatched[0]?.runtimeMode, "approval-required");
-      }),
-  );
-
   it.effect("driver-only delegation skips an instance the project turned off", () =>
     Effect.gen(function* () {
       const altInstanceId = ProviderInstanceId.make("codex-alt");
@@ -3295,8 +3224,6 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           assert.equal(started.threads[0]?.threadId, child.threadId);
           const before = yield* orchestrator.getThreadProjection(child.threadId);
           assert.deepEqual(before.runs[0]?.modelSelection, selection);
-          // A thread an agent creates joins its creator's group as crew.
-          assert.equal(before.thread.groupedUnderThreadId, parentThreadId);
           assert.equal(before.messages.length, 1);
           const empty = yield* service.createThreads(scope, {
             ...request,

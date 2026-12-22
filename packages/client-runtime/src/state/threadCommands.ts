@@ -287,16 +287,6 @@ export function createThreadEnvironmentAtoms<R, E>(
     linkIssue: threadCommand("link-issue", linkThreadIssue),
     unlinkIssue: threadCommand("unlink-issue", unlinkThreadIssue),
     setGroup: threadCommand("set-group", setThreadGroup),
-    setCrewLeader: threadCommand(
-      "set-crew-leader",
-      (input: UpdateThreadMetadataInput & { readonly groupedUnderThreadId: ThreadId | null }) =>
-        updateThreadMetadata(input),
-    ),
-    setBotMuteChildren: threadCommand(
-      "set-bot-mute-children",
-      (input: UpdateThreadMetadataInput & { readonly botMuteChildren: boolean }) =>
-        updateThreadMetadata(input),
-    ),
     setRuntimeMode: threadCommand("set-runtime-mode", setThreadRuntimeMode),
     setInteractionMode: threadCommand("set-interaction-mode", setThreadInteractionMode),
     setToolOverrides: threadCommand("set-tool-overrides", setThreadToolOverrides),
@@ -465,16 +455,5 @@ export function createThreadEnvironmentAtoms<R, E>(
       commands.setModelSelection,
       ThreadShellUpdates.setModelSelection,
     ),
-    setCrewLeader: optimistic.wrap(commands.setCrewLeader, (input) => (thread) => ({
-      ...thread,
-      groupedUnderThreadId: input.groupedUnderThreadId,
-    })),
-    setBotMuteChildren: optimistic.wrap(commands.setBotMuteChildren, (input) => (thread) => ({
-      ...thread,
-      botConfig:
-        thread.botConfig == null
-          ? thread.botConfig
-          : { ...thread.botConfig, muteChildren: input.botMuteChildren },
-    })),
   };
 }
