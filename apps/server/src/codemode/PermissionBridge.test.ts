@@ -1,6 +1,6 @@
 import { CodeMode, Tool, toolError } from "@opencode/codemode";
 import { expect, it } from "@effect/vitest";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

@@ -19,17 +19,14 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
-import * as Ref from "effect/Ref";
-import {
-  HttpBody,
-  HttpClient,
-  HttpClientRequest,
-  HttpClientResponse,
-  HttpPlatform,
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpPlatform from "effect/http/HttpPlatform";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import {
   injectMcpAppCsp,
@@ -38,7 +35,8 @@ import {
   injectMcpAppThemeBootstrap,
   MCP_APP_MAX_HTML_BYTES,
 } from "@t3tools/shared/mcpApp";
-import { AuthOrchestrationOperateScope, ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts/environment";
 import { layerOtlpSerialization } from "@t3tools/shared/observability";
 import {
   DESKTOP_READINESS_PROOF_PATH,
@@ -58,6 +56,7 @@ import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 
 import { assetResponseHeaders, assetFileResponse, downloadContentDisposition } from "./http.ts";
 import * as ServerHttp from "./http.ts";
+import * as Ref from "effect/Ref";
 
 describe("MCP app asset responses", () => {
   it.effect(

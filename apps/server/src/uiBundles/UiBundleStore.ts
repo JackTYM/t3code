@@ -1,4 +1,4 @@
-import { UiBundleState } from "@t3tools/contracts";
+import { UiBundleState } from "@t3tools/contracts/uiBundles";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

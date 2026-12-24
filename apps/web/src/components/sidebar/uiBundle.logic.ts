@@ -1,9 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
-import type {
-  ExecutionEnvironmentCapabilities,
-  UiBundleIncompatibleReason,
-  UiBundleState,
-} from "@t3tools/contracts";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
+import type { UiBundleIncompatibleReason, UiBundleState } from "@t3tools/contracts/uiBundles";
 
 /** An older server has no `uiBundles` capability and would reject the call, so it never offers one. */
 export function shouldOfferUiBundle(

@@ -1,13 +1,7 @@
-import {
-  ProviderDriverKind,
-  ProviderSessionId,
-  ProviderThreadId,
-  ThreadId,
-  type McpServerError,
-  type McpServerList,
-  type McpServerState,
-  type OrchestrationV2ProviderThread,
-} from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderSessionId, ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { McpServerError, McpServerList, McpServerState } from "@t3tools/contracts/mcpServers";
+import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

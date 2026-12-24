@@ -3,7 +3,8 @@
  * `claude` CLI's own login. It shares the Claude model catalog but has no
  * binary, so there is nothing to install or update.
  */
-import { ProviderDriverKind, TextGenerationError } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import { ClaudeCloudSettings } from "@t3tools/provider-claude-cloud/settings";
 import {
   buildInitialClaudeCloudProviderSnapshot,
@@ -33,8 +34,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { HttpClient } from "effect/http";
-import { ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
   githubRepoSourceFromIdentity,

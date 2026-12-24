@@ -1,12 +1,7 @@
 import { CodeMode } from "@opencode/codemode";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  ProviderSessionId,
-  ProviderThreadId,
-  ThreadId,
-  type ProviderInteractionMode,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+import { ProviderSessionId, ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

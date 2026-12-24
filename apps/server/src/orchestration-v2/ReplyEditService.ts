@@ -1,5 +1,5 @@
+import { CommandId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   isProviderNativeSubagentThread,
   ORCHESTRATION_V2_REPLY_EDIT_MAX_VERSIONS,
   type OrchestrationV2AssistantMessageEdits,
@@ -8,7 +8,7 @@ import {
   type OrchestrationV2ReplyEditFailureReason,
   type OrchestrationV2SelectAssistantMessageVersionInput,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

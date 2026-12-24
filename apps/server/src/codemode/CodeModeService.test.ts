@@ -2,12 +2,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { Namespace, Tool, toolError } from "@opencode/codemode";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  type OrchestrationV2ThreadShell,
-  type ProviderInteractionMode,
-  type RuntimeMode,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

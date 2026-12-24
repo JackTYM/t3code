@@ -2,7 +2,8 @@
  * Shared by the server driver and the client settings form, so it holds only
  * browser-safe schema code.
  */
-import { CustomModelSetting, makeProviderSettingsSchema } from "@t3tools/contracts";
+import { CustomModelSetting } from "@t3tools/contracts/model";
+import { makeProviderSettingsSchema } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

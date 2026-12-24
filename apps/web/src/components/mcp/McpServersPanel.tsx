@@ -1,7 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, McpServerStatus, ThreadId } from "@t3tools/contracts";
-import type { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { McpServerStatus } from "@t3tools/contracts/mcpServers";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import { mSource } from "gt-react";
 import { PlugIcon, RefreshCwIcon } from "lucide-react";
 

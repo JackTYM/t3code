@@ -2,11 +2,9 @@
 import { resolveAssistantReplyEditing } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   ORCHESTRATION_V2_REPLY_EDIT_MAX_TEXT_LENGTH,
-  type EnvironmentId,
-  type MessageId,
   type OrchestrationV2ProjectedTurnItem,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
 import {

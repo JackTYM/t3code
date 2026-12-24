@@ -2,12 +2,9 @@
 import * as NodeV8 from "node:v8";
 
 import { CodeMode } from "@opencode/codemode";
-import type {
-  CodeModeCall,
-  CodeModeScriptResult,
-  OrchestrationV2ThreadShell,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { CodeModeCall, CodeModeScriptResult } from "@t3tools/contracts/codeMode";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

@@ -6,18 +6,20 @@
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import type {
+  OrchestrationV2AppThread,
+  ProviderReplayEntry,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  type ProviderReplayEntry,
-  ProviderInstanceId,
+  MessageId,
+  NodeId,
+  ProjectId,
   ProviderSessionId,
   RunAttemptId,
   RunId,
-  NodeId,
-  MessageId,
-  ProjectId,
   ThreadId,
-  type OrchestrationV2AppThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import {
   makeClaudeCloudApi,
   makeClaudeCloudCredentialStore,
@@ -34,7 +36,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 
 import {
   CLAUDE_CLOUD_HTTP_SSE_PROTOCOL,

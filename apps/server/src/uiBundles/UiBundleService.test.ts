@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - fixtures need a sha256 of the zip and no Effect equivalent exists.
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { UiBundleError, UiBundleManifest, UiBundleState } from "@t3tools/contracts";
+import type { UiBundleError, UiBundleManifest, UiBundleState } from "@t3tools/contracts/uiBundles";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

@@ -1,4 +1,5 @@
-import type { CodeModeToolName, ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import type { CodeModeToolName } from "@t3tools/contracts/codeMode";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 import { CODE_MODE_LIMITS as LIMITS } from "./limits.ts";
 import { analyzeShellCommand } from "./readOnlyShell.ts";

@@ -1,6 +1,6 @@
 import { CodeMode, Tool } from "@opencode/codemode";
 import { expect, it } from "@effect/vitest";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";

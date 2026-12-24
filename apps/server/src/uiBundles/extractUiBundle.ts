@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off - Effect has no incremental digest; node:stream is type-only, to adapt a Node Readable.
 import * as EffectNodeStream from "@effect/platform-node/NodeStream";
-import type { UiBundleManifest } from "@t3tools/contracts";
+import type { UiBundleManifest } from "@t3tools/contracts/uiBundles";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

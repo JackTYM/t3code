@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - an unguessable run token has no Effect equivalent.
 import * as NodeCrypto from "node:crypto";
 
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";

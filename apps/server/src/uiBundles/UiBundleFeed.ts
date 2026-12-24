@@ -1,4 +1,4 @@
-import type { UiBundleManifest } from "@t3tools/contracts";
+import type { UiBundleManifest } from "@t3tools/contracts/uiBundles";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

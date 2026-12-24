@@ -1,4 +1,4 @@
-import { CODE_MODE_MCP_TOOL } from "@t3tools/contracts";
+import { CODE_MODE_MCP_TOOL } from "@t3tools/contracts/codeMode";
 
 import { renderCodeModeInstructions } from "../../codemode/modelText.ts";
 

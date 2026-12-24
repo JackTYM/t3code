@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - zip fixtures need crypto and no Effect equivalent exists.
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { UiBundleManifest } from "@t3tools/contracts";
+import type { UiBundleManifest } from "@t3tools/contracts/uiBundles";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

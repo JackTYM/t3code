@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { CodeModeScriptResult } from "@t3tools/contracts";
+import { CodeModeScriptResult } from "@t3tools/contracts/codeMode";
 import * as Schema from "effect/Schema";
 
 import { CodeModeToolOutput, codeModeToolContent } from "./output.ts";

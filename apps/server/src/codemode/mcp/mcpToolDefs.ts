@@ -1,5 +1,5 @@
 import { Namespace, Tool, toolError, toolExpression, type ToolError } from "@opencode/codemode";
-import type { McpServerState } from "@t3tools/contracts";
+import type { McpServerState } from "@t3tools/contracts/mcpServers";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";

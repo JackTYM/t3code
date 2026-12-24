@@ -3,7 +3,8 @@
  * what the connected server can do resolve to one answer, so chat markdown, diffs, and the
  * file browser decide identically.
  */
-import type { EnvironmentId, FileOpenTarget } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { FileOpenTarget } from "@t3tools/contracts/settings";
 
 import { isTerminalLinkActivation } from "@t3tools/terminal-ghostty/links";
 

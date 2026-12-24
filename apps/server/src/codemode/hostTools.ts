@@ -2,7 +2,7 @@
 import * as NodePath from "node:path";
 
 import { CodeMode, Tool, toolError } from "@opencode/codemode";
-import type { CodeModeToolName } from "@t3tools/contracts";
+import type { CodeModeToolName } from "@t3tools/contracts/codeMode";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

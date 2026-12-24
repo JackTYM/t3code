@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
-import type { UiBundleManifest } from "@t3tools/contracts";
+import type { UiBundleManifest } from "@t3tools/contracts/uiBundles";
 
 export function buildUiBundleManifest(input: {
   readonly clientDir: string;

@@ -1,4 +1,4 @@
-import type { UiBundleState } from "@t3tools/contracts";
+import type { UiBundleState } from "@t3tools/contracts/uiBundles";
 import { describe, expect, it } from "vite-plus/test";
 
 import { describeIncompatibility, shouldOfferUiBundle } from "./uiBundle.logic";

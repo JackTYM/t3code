@@ -1,5 +1,5 @@
 import type { McpServerStatus as ClaudeMcpServerStatus } from "@anthropic-ai/claude-agent-sdk";
-import type { McpServerState, McpServerStatus } from "@t3tools/contracts";
+import type { McpServerState, McpServerStatus } from "@t3tools/contracts/mcpServers";
 
 const MAX_ERROR_LENGTH = 2_000;
 

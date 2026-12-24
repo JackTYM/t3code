@@ -1,11 +1,7 @@
 import { CodeMode } from "@opencode/codemode";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  ProviderSessionId,
-  ProviderThreadId,
-  ThreadId,
-  type McpServerStatus,
-} from "@t3tools/contracts";
+import { ProviderSessionId, ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { McpServerStatus } from "@t3tools/contracts/mcpServers";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

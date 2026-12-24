@@ -1,9 +1,9 @@
 import {
-  UiBundleError,
   type UiBundleConfirmBootInput,
+  UiBundleError,
   type UiBundleManifest,
   type UiBundleState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/uiBundles";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { decideUiBundleCompat, type UiCompat } from "@t3tools/shared/uiCompat";
 import * as Clock from "effect/Clock";

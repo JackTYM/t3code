@@ -1,9 +1,5 @@
-import {
-  type CodeModeCall,
-  CodeModeToolName,
-  type ProviderInteractionMode,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+import { type CodeModeCall, CodeModeToolName } from "@t3tools/contracts/codeMode";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

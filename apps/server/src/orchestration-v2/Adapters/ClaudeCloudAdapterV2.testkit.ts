@@ -4,12 +4,11 @@
  * session's event stream through the real frame decoder.
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderReplayEntry,
   type ProviderReplayTranscript,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import {
   ClaudeCloudApiError,
   decodeCloudFrame,

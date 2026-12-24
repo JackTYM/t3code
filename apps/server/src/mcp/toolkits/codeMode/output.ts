@@ -1,6 +1,6 @@
-import { CodeModeScriptResult } from "@t3tools/contracts";
+import { CodeModeScriptResult } from "@t3tools/contracts/codeMode";
 import * as Schema from "effect/Schema";
-import type { McpSchema } from "effect/ai";
+import type * as McpSchema from "effect/ai/McpSchema";
 
 import { IMAGE_MIME_TYPES } from "../../../codemode/media.ts";
 

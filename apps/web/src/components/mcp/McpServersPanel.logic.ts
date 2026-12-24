@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-only copy, not localized */
-import type { McpServerState, McpServerStatus } from "@t3tools/contracts";
+import type { McpServerState, McpServerStatus } from "@t3tools/contracts/mcpServers";
 import type { SessionMcpServerList } from "@t3tools/client-runtime/state/mcp-servers";
 
 export const MCP_SERVER_STATE_LABEL: Record<McpServerState, string> = {

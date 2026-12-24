@@ -1,6 +1,9 @@
-import { CODE_MODE_MCP_TOOL, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { CODE_MODE_MCP_TOOL } from "@t3tools/contracts/codeMode";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import { CodeModeService } from "../../../codemode/CodeModeService.ts";
 import { HOST_TOOL_CATALOG } from "../../../codemode/hostTools.ts";

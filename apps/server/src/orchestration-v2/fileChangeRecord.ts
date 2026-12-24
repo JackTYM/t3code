@@ -1,10 +1,5 @@
-import type {
-  NodeId,
-  OrchestrationV2TurnItem,
-  RunId,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import type { NodeId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type * as DateTime from "effect/DateTime";
 
 type FileChangeItem = Extract<OrchestrationV2TurnItem, { readonly type: "file_change" }>;

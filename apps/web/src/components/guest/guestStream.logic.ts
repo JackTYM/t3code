@@ -1,3 +1,4 @@
+import type { GuestMessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   GUEST_ATTACHMENT_ROUTE,
   GUEST_MEDIA_ROUTE,
@@ -5,16 +6,15 @@ import {
   GUEST_MESSAGE_MAX_ATTACHMENTS,
   GUEST_SHARE_PARAM,
   GUEST_THREAD_PARAM,
-  GuestStreamEvent,
-  type GuestMessageId,
-  type GuestShareView,
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2ThreadHistoryPage,
-  type OrchestrationV2TurnItem,
   type ThreadGuestMessage,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/guestShare";
+import { GuestStreamEvent, type GuestShareView } from "@t3tools/contracts/guestStream";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2ThreadProjection,
+  OrchestrationV2ThreadHistoryPage,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { imageMimeType } from "@t3tools/shared/image";
 import { mSource, msg } from "gt-react";
 

@@ -1,4 +1,4 @@
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { describe, expect, it } from "@effect/vitest";
 
 import { decideMcp, summarizeMcp, type McpToolTarget } from "./mcpPolicy.ts";

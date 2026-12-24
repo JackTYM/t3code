@@ -2,10 +2,9 @@
 import { resolveAssistantReplyEditing } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   ORCHESTRATION_V2_REPLY_EDIT_MAX_TEXT_LENGTH,
-  type MessageId,
   type OrchestrationV2ProjectedTurnItem,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ChevronLeftIcon, ChevronRightIcon, PencilIcon } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 

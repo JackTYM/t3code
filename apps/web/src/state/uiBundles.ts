@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createUiBundleEnvironmentAtoms } from "@t3tools/client-runtime/state/ui-bundles";
-import { UiBundleError } from "@t3tools/contracts";
+import { UiBundleError } from "@t3tools/contracts/uiBundles";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

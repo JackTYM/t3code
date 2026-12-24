@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { UiBundleManifest } from "@t3tools/contracts";
+import { UiBundleManifest } from "@t3tools/contracts/uiBundles";
 import * as Schema from "effect/Schema";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { buildUiBundleManifest } from "./make-ui-bundle-manifest.ts";

@@ -1,7 +1,7 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { McpSchema } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
 
 import { runTokenOfRequestState } from "../../../codemode/approvalState.ts";
 import { CodeModeService } from "../../../codemode/CodeModeService.ts";

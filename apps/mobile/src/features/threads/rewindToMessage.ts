@@ -6,7 +6,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { RewindTarget } from "@t3tools/client-runtime/state/thread-rewind";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { mSource as m } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";

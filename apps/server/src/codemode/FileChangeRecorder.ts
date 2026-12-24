@@ -1,4 +1,10 @@
-import { CommandId, TurnItemId, type NodeId, type RunId, type ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  type NodeId,
+  type RunId,
+  type ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
