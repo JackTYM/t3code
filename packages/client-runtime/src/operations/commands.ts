@@ -33,6 +33,7 @@ import {
   type ThreadEnvMode,
   type UploadChatAttachment,
   type GuestMessageId,
+  type GuestShareId,
 } from "@t3tools/contracts";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
@@ -656,6 +657,26 @@ export const closeGuestShare = Effect.fn("EnvironmentCommands.closeGuestShare")(
   input: CloseGuestShareInput,
 ) {
   return yield* simpleThreadCommand("thread.guest-share.close", input);
+});
+
+export interface UpdateGuestShareInput extends ThreadCommandInput {
+  readonly shareId: GuestShareId;
+  readonly autoApprove?: boolean;
+  /** Resets the expiry to this long from now. */
+  readonly ttlMs?: number;
+}
+/** Changes the current guest link without ending its guest's session. */
+export const updateGuestShare = Effect.fn("EnvironmentCommands.updateGuestShare")(function* (
+  input: UpdateGuestShareInput,
+) {
+  return yield* dispatch({
+    type: "thread.guest-share.update",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    shareId: input.shareId,
+    ...(input.autoApprove === undefined ? {} : { autoApprove: input.autoApprove }),
+    ...(input.ttlMs === undefined ? {} : { ttlMs: input.ttlMs }),
+  });
 });
 
 export interface ResolveGuestMessageInput extends ThreadCommandInput {

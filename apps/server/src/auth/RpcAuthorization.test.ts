@@ -449,6 +449,11 @@ it.effect("hands out a link code or a guest link only within what the session it
     expect(
       yield* manager[WS_METHODS.guestShareCreate]({ threadId }).pipe(Effect.flip),
     ).toMatchObject({ requiredPermission: AuthOrchestrationReadScope });
+    // A guest who skips approval runs the agent, so only someone who can may let them.
+    const reader = yield* clientWith([AuthAccessWriteScope, AuthOrchestrationReadScope]);
+    expect(
+      yield* reader[WS_METHODS.guestShareCreate]({ threadId, autoApprove: true }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
 
     const supervisor = yield* clientWith([
       AuthAccessWriteScope,

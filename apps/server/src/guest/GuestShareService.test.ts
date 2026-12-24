@@ -1538,3 +1538,166 @@ it.effect(
       );
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
+
+it.effect("keeps an open stream until the expiry the owner last set", () =>
+  Effect.gen(function* () {
+    const { orchestrator, guestShares, credential } = yield* shareThread;
+    const { token: session, shareId } = yield* guestShares.redeem({ credential, name: "Sam" });
+    const collecting = yield* Stream.runCollect(yield* guestShares.stream(session)).pipe(
+      Effect.forkChild,
+    );
+    const setTtl = (hours: number) =>
+      orchestrator.dispatch({
+        type: "thread.guest-share.update",
+        commandId: CommandId.make(`ttl:${hours}`),
+        threadId,
+        shareId,
+        ttlMs: hours * 60 * 60 * 1000,
+      });
+    yield* setTtl(48);
+    yield* TestClock.adjust("25 hours");
+    assert.isUndefined(collecting.pollUnsafe());
+    yield* guestShares.check(session);
+    // A shorter one ends it without waiting for the old expiry.
+    yield* setTtl(1);
+    yield* TestClock.adjust("61 minutes");
+    assert.equal(Array.from(yield* Fiber.join(collecting)).at(-1)?.type, "ended");
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("creates a link with the owner's lifetime, whose guest needs no approval", () =>
+  Effect.gen(function* () {
+    const { orchestrator, guestShares } = yield* shareThread;
+    const { url, share } = yield* guestShares.create({
+      threadId,
+      autoApprove: true,
+      ttlMs: 7 * GUEST_SHARE_TTL_MS,
+    });
+    assert.equal(Date.parse(share.expiresAt) - Date.parse(share.createdAt), 7 * GUEST_SHARE_TTL_MS);
+    const { token: session } = yield* guestShares.redeem({
+      credential: url.slice(url.indexOf("#") + 1),
+      name: "Sam",
+    });
+    yield* guestShares.submit(session, { shareId: share.id, text: "Ship it" }, []);
+    const { runs, thread } = yield* orchestrator.getThreadRecords(threadId, ["runs"]);
+    assert.lengthOf(runs, 1);
+    assert.deepEqual(
+      thread.guestShare?.messages.map(({ status }) => status),
+      ["sent"],
+    );
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("opens the shared thread's subagents to the guest, and no other thread", () =>
+  Effect.gen(function* () {
+    const { orchestrator, guestShares, credential } = yield* shareThread;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const { thread: shared } = yield* orchestrator.getThreadRecords(threadId, []);
+    const now = yield* DateTime.now;
+    const child = Effect.fn(function* (
+      name: string,
+      parentThreadId: ThreadId,
+      relationshipToParent: "subagent" | "fork",
+    ) {
+      const id = ThreadId.make(`thread:${name}`);
+      const base = {
+        threadId: id,
+        driver: ProviderDriverKind.make("codex"),
+        providerInstanceId: instanceId,
+        occurredAt: now,
+      };
+      yield* eventSink.write({
+        events: [
+          {
+            ...base,
+            id: EventId.make(`event:${name}`),
+            type: "thread.created",
+            payload: {
+              ...shared,
+              id,
+              title: name,
+              guestShare: null,
+              lineage: { parentThreadId, relationshipToParent, rootThreadId: threadId },
+            },
+          },
+          {
+            ...base,
+            id: EventId.make(`event:item:${name}`),
+            type: "turn-item.updated",
+            payload: {
+              id: TurnItemId.make(`item:${name}`),
+              threadId: id,
+              runId: null,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              title: null,
+              status: "completed",
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              type: "assistant_message",
+              messageId: MessageId.make(`message:${name}`),
+              text: name,
+              streaming: false,
+            },
+          },
+        ],
+      });
+      return id;
+    });
+    const agent = yield* child("agent", threadId, "subagent");
+    const nested = yield* child("nested", agent, "subagent");
+    const fork = yield* child("fork", threadId, "fork");
+    const agentOfFork = yield* child("agent-of-fork", fork, "subagent");
+    const other = yield* child("other", ThreadId.make("thread:elsewhere"), "subagent");
+    const { token: session } = yield* guestShares.redeem({ credential, name: "Sam" });
+
+    for (const [id, name] of [
+      [agent, "agent"],
+      [nested, "nested"],
+    ] as const) {
+      const { item } = yield* guestShares.item(session, `item:${name}`, id);
+      assert.equal(item?.threadId, id);
+    }
+    // The shared thread's reads do not reach into a subagent unless it is named.
+    assert.equal(
+      (yield* Effect.flip(guestShares.item(session, "item:agent"))).reason,
+      "unavailable",
+    );
+    for (const [id, name] of [
+      [fork, "fork"],
+      [agentOfFork, "agent-of-fork"],
+      [other, "other"],
+    ] as const) {
+      const refused = [
+        Effect.asVoid(guestShares.item(session, `item:${name}`, id)),
+        Effect.asVoid(guestShares.stream(session, { threadId: id })),
+        Effect.asVoid(guestShares.history(session, "cursor", { threadId: id })),
+      ];
+      for (const read of refused) {
+        assert.equal((yield* Effect.flip(read)).reason, "unavailable");
+      }
+    }
+
+    // The share lives on the parent, so closing it must end the subagent's stream too.
+    const events = yield* guestShares.stream(session, { threadId: nested });
+    yield* orchestrator.dispatch({
+      type: "thread.guest-share.close",
+      commandId: CommandId.make("close-with-subagent-open"),
+      threadId,
+    });
+    const received = Array.from(yield* Stream.runCollect(events));
+    assert.deepEqual(
+      received.map((event) => (event.type === "thread" ? event.item.kind : event.type)),
+      ["snapshot", "ended"],
+    );
+    assert.equal(
+      (yield* Effect.flip(guestShares.item(session, "item:agent", agent))).reason,
+      "inactive",
+    );
+  }).pipe(Effect.provide(layerTest)),
+);

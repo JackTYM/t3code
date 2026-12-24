@@ -20,6 +20,7 @@ export type GuestShareCommand = Extract<
       | "thread.guest-share.open"
       | "thread.guest-share.redeem"
       | "thread.guest-share.close"
+      | "thread.guest-share.update"
       | "thread.guest-message.submit"
       | "thread.guest-message.dismiss";
   }
@@ -122,11 +123,24 @@ export function decideGuestShareCommand(input: {
         createdAt: DateTime.formatIso(now),
         expiresAt: command.expiresAt,
         guestName: null,
+        ...(command.autoApprove === true ? { autoApprove: true } : {}),
         messages: [],
       });
     }
     case "thread.guest-share.close":
       return share === null ? Result.succeed(thread) : withShare(null);
+    case "thread.guest-share.update": {
+      if (share === null || share.id !== command.shareId || isExpired(share, now)) {
+        return Result.fail("This guest link has ended. Create a new one.");
+      }
+      return withShare({
+        ...share,
+        ...(command.autoApprove === undefined ? {} : { autoApprove: command.autoApprove }),
+        ...(command.ttlMs === undefined
+          ? {}
+          : { expiresAt: DateTime.formatIso(DateTime.add(now, { milliseconds: command.ttlMs })) }),
+      });
+    }
     case "thread.guest-share.redeem": {
       if (
         thread.archivedAt !== null ||
@@ -151,9 +165,12 @@ export function decideGuestShareCommand(input: {
       ) {
         return Result.fail(GUEST_FAILURE.inactive);
       }
+      const sent = command.sendAs !== undefined && share.autoApprove === true;
+      // The limits keep a guest from piling up work for the owner; a sent message waits for no one.
       if (
+        !sent &&
         share.messages.filter((message) => message.status === "pending").length >=
-        GUEST_PENDING_MESSAGE_LIMIT
+          GUEST_PENDING_MESSAGE_LIMIT
       ) {
         return Result.fail(GUEST_FAILURE.busy);
       }
@@ -162,7 +179,7 @@ export function decideGuestShareCommand(input: {
         (total, attachment) => total + attachment.sizeBytes,
         0,
       );
-      if (attachments.length > 0 && pendingBytes > GUEST_PENDING_ATTACHMENT_BYTES_LIMIT) {
+      if (!sent && attachments.length > 0 && pendingBytes > GUEST_PENDING_ATTACHMENT_BYTES_LIMIT) {
         return Result.fail(GUEST_FAILURE.filesBusy);
       }
       const guestShare: ThreadGuestShare = {
@@ -172,7 +189,7 @@ export function decideGuestShareCommand(input: {
           {
             id: command.guestMessageId,
             text: command.text,
-            status: "pending",
+            status: sent ? "sent" : "pending",
             submittedAt: DateTime.formatIso(now),
             ...(attachments.length === 0 ? {} : { attachments }),
           },
@@ -202,10 +219,27 @@ export function decideGuestShareCommand(input: {
 }
 
 /**
- * Marks a guest message sent. `text` is what the agent receives: it names the guest so the agent
- * does not mistake it for the owner's words, and so a guest cannot start a slash command.
+ * What a sent guest message becomes. `text` is what the agent receives: it names the guest so the
+ * agent does not mistake it for the owner's words, and so a guest cannot start a slash command.
  * `guest` lets clients show the guest's own text with their name beside it.
  */
+export function guestMessageDelivery(
+  share: ThreadGuestShare,
+  message: Pick<ThreadGuestMessage, "id" | "text">,
+  via: "owner" | "auto",
+): { readonly text: string; readonly guest: GuestMessageAttribution } {
+  const name = share.guestName ?? "Guest";
+  const lead =
+    via === "owner"
+      ? `Message from guest ${name}, sent by the owner:`
+      : `Message from guest ${name}, whom the owner lets message you directly:`;
+  return {
+    text: `${lead}\n\n${message.text}`,
+    guest: { guestMessageId: message.id, name, text: message.text, shareId: share.id },
+  };
+}
+
+/** Marks a waiting guest message sent by the owner. */
 export function decideGuestMessageSend(input: {
   readonly thread: OrchestrationV2AppThread;
   readonly guestMessageId: GuestMessageId;
@@ -221,12 +255,13 @@ export function decideGuestMessageSend(input: {
   const share = input.thread.guestShare ?? null;
   if (share === null) return Result.fail("This thread has no guest link.");
   const message = share.messages.find((candidate) => candidate.id === input.guestMessageId);
-  const name = share.guestName ?? "Guest";
-  const guestText = message?.text ?? "";
   return Result.map(resolveMessage(share, input.guestMessageId, "sent"), (next) => ({
     thread: { ...input.thread, guestShare: next, updatedAt: input.now },
-    text: `Message from guest ${name}, sent by the owner:\n\n${guestText}`,
-    guest: { guestMessageId: input.guestMessageId, name, text: guestText, shareId: share.id },
+    ...guestMessageDelivery(
+      share,
+      { id: input.guestMessageId, text: message?.text ?? "" },
+      "owner",
+    ),
   }));
 }
 
@@ -256,7 +291,7 @@ export function guestShareAfterCancelledSend(
   };
 }
 
-/** Guest attribution comes only from `decideGuestMessageSend`; a client cannot claim it. */
+/** Guest attribution comes only from `guestMessageDelivery`; a client cannot claim it. */
 export function withoutGuestAttribution<
   C extends { readonly context?: OrchestrationMessageContext | undefined },
 >(command: C): C {

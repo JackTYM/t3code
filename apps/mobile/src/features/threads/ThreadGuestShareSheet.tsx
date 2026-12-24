@@ -6,7 +6,14 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentId, ThreadGuestShare, ThreadId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  GUEST_SHARE_TTL_CHOICES_MS,
+  GUEST_SHARE_TTL_MS,
+  type ThreadGuestShare,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import * as DateTime from "effect/DateTime";
 import { useMemo, useState } from "react";
@@ -18,13 +25,17 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
+import { ListSection } from "../../components/ui/ListSection";
+import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { useDeadlinePassed } from "../../lib/clock";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
 import { serverEnvironment } from "../../state/server";
-import { environmentThreadDetails } from "../../state/threads";
+import { useEnvironmentScope } from "../../state/session";
+import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useThreadGuestShare } from "./ThreadGuestShareBar";
 
@@ -34,8 +45,16 @@ const PENDING_MESSAGES_NOTICE = msg(
   "Send or dismiss pending guest messages in the thread before creating a new link.",
 );
 
-type CreateState =
+const TTL_CHOICES = [
+  { value: GUEST_SHARE_TTL_CHOICES_MS[0], label: msg("1 hour") },
+  { value: GUEST_SHARE_TTL_CHOICES_MS[1], label: msg("24 hours") },
+  { value: GUEST_SHARE_TTL_CHOICES_MS[2], label: msg("7 days") },
+  { value: GUEST_SHARE_TTL_CHOICES_MS[3], label: msg("30 days") },
+] as const;
+
+type RequestState =
   | { readonly status: "idle" }
+  | { readonly status: "saving" }
   | { readonly status: "creating" }
   | { readonly status: "created"; readonly url: string; readonly share: ThreadGuestShare }
   | { readonly status: "failed"; readonly message: string };
@@ -72,13 +91,25 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
   const createGuestShare = useAtomCommand(serverEnvironment.createGuestShare, {
     reportFailure: false,
   });
-  const [state, setState] = useState<CreateState>({ status: "idle" });
+  const [state, setState] = useState<RequestState>({ status: "idle" });
+  const updateGuestShare = useAtomCommand(threadEnvironment.updateGuestShare, {
+    reportFailure: false,
+  });
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  // Unset until the owner picks, so the form follows the link it describes.
+  const [pickedAutoApprove, setAutoApprove] = useState<boolean | null>(null);
+  const [pickedTtlMs, setTtlMs] = useState<number | null>(null);
+  const autoApprove = pickedAutoApprove ?? activeShare?.autoApprove === true;
+  const changed =
+    activeShare !== null &&
+    (autoApprove !== (activeShare.autoApprove === true) || pickedTtlMs !== null);
   const [copiedAtMs, setCopiedAtMs] = useState<number | null>(null);
   const copyFeedbackEnded = useDeadlinePassed(
     copiedAtMs === null ? null : copiedAtMs + COPY_FEEDBACK_DURATION_MS,
   );
   const copied = copiedAtMs !== null && !copyFeedbackEnded;
   const creating = state.status === "creating";
+  const busy = creating || state.status === "saving";
   const close = () => navigation.goBack();
   // The link is shown only once, so any dismiss mid-request (swipe, header, Android back) would lose it.
   usePreventRemove(creating, () => {});
@@ -89,7 +120,10 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
       return;
     }
     setState({ status: "creating" });
-    const result = await createGuestShare({ environmentId, input: { threadId } });
+    const result = await createGuestShare({
+      environmentId,
+      input: { threadId, autoApprove, ttlMs: pickedTtlMs ?? GUEST_SHARE_TTL_MS },
+    });
     if (result._tag === "Success") {
       setState({ status: "created", url: result.value.url, share: result.value.share });
       return;
@@ -102,6 +136,33 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
     setState({
       status: "failed",
       message: error instanceof Error ? error.message : gt`Could not create a guest link.`,
+    });
+  };
+
+  const save = async () => {
+    if (activeShare === null) return;
+    setState({ status: "saving" });
+    const result = await updateGuestShare({
+      environmentId,
+      input: {
+        threadId,
+        shareId: activeShare.id,
+        autoApprove,
+        ...(pickedTtlMs === null ? {} : { ttlMs: pickedTtlMs }),
+      },
+    });
+    if (result._tag === "Success") {
+      close();
+      return;
+    }
+    if (isAtomCommandInterrupted(result)) {
+      setState({ status: "idle" });
+      return;
+    }
+    const error = squashAtomCommandFailure(result);
+    setState({
+      status: "failed",
+      message: error instanceof Error ? error.message : gt`Could not change the guest link.`,
     });
   };
 
@@ -152,7 +213,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
               </Text>
             </View>
             <Text className="px-1 text-xs text-foreground-muted">
-              <T>Send it to one person. It works once and expires in 24 hours.</T>
+              <T>Send it to one person. It works in one browser.</T>
             </Text>
           </View>
           <View className="flex-row gap-3">
@@ -187,11 +248,42 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
             </View>
             <Text className="min-w-0 flex-1 text-sm leading-normal text-foreground-secondary">
               <T>
-                The guest sees the thread as you do, including command output and the agent's
-                reasoning. Each message they send waits for you.
+                The guest sees the thread and its subagents as you do, including command output and
+                the agent's reasoning.
               </T>
             </Text>
           </View>
+          <ListSection
+            separated
+            footer={
+              autoApprove
+                ? gt`Their messages go straight to the agent, with this thread's permissions.`
+                : gt`Each message they send waits for you.`
+            }
+          >
+            <ListToggleRow
+              label={gt`Run messages without approval`}
+              value={autoApprove}
+              disabled={!threadLoaded || !canOperate || busy}
+              onValueChange={setAutoApprove}
+            />
+          </ListSection>
+          <ListSection
+            separated
+            title={activeShare === null ? gt`Expires after` : gt`Reset expiry to`}
+          >
+            {TTL_CHOICES.map(({ value, label }) => (
+              <ListChoiceRow
+                key={value}
+                label={m(label)}
+                selected={
+                  value === (pickedTtlMs ?? (activeShare === null ? GUEST_SHARE_TTL_MS : null))
+                }
+                disabled={!threadLoaded || busy}
+                onPress={() => setTtlMs(value)}
+              />
+            ))}
+          </ListSection>
           <View className="gap-1.5">
             {!threadLoaded ? (
               <Text className="text-sm text-foreground-muted">
@@ -209,7 +301,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
               </Text>
             ) : (
               <Text className="text-sm text-foreground">
-                <T>The link works once and expires in 24 hours.</T>
+                <T>The link works in one browser.</T>
               </Text>
             )}
             {hasPendingMessages ? (
@@ -221,6 +313,16 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
               </Text>
             ) : null}
           </View>
+          {activeShare === null ? null : (
+            <Button
+              label={gt`Save changes`}
+              tone="primary"
+              fullWidth
+              loading={state.status === "saving"}
+              disabled={!canCreate || !canOperate || !changed || busy}
+              onPress={() => void save()}
+            />
+          )}
           <Button
             label={
               creating
@@ -231,10 +333,10 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
                     ? gt`Create new link`
                     : gt`Create link`
             }
-            tone="primary"
+            tone={activeShare === null ? "primary" : "secondary"}
             fullWidth
             loading={creating}
-            disabled={!canCreate || !threadLoaded || hasPendingMessages}
+            disabled={!canCreate || !threadLoaded || hasPendingMessages || busy}
             onPress={() => void create()}
           />
         </>

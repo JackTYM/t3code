@@ -209,3 +209,65 @@ it.effect("brings a settled thread back when its guest sends a request", () =>
     assert.isNull(thread.settledAt);
   }).pipe(Effect.provide(layerTest)),
 );
+
+it.effect("sends a guest's message in its own commit only while the link skips approval", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* setup;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    yield* orchestrator.dispatch({
+      type: "thread.guest-share.redeem",
+      commandId: CommandId.make("redeem"),
+      threadId,
+      shareId,
+      guestName: "Sam",
+    });
+    const approve = (autoApprove: boolean) =>
+      orchestrator.dispatch({
+        type: "thread.guest-share.update",
+        commandId: CommandId.make(`update-${autoApprove}`),
+        threadId,
+        shareId,
+        autoApprove,
+      });
+    const submit = (id: string) =>
+      orchestrator.dispatch({
+        type: "thread.guest-message.submit",
+        commandId: CommandId.make(`submit-${id}`),
+        threadId,
+        shareId,
+        guestMessageId: GuestMessageId.make(id),
+        text: "/compact",
+        sendAs: MessageId.make(`message:${id}`),
+      });
+
+    yield* approve(true);
+    // The guest is still in.
+    assert.equal((yield* projections.getThread(threadId)).guestShare?.guestName, "Sam");
+    const { storedEvents } = yield* submit("auto");
+    // No event ever shows the message waiting, so nothing asks the owner to answer it.
+    const statuses = storedEvents.flatMap(({ event }) =>
+      event.type === "thread.guest-share-updated"
+        ? (event.payload.guestShare?.messages.map((message) => message.status) ?? [])
+        : [],
+    );
+    assert.deepEqual(statuses, ["sent"]);
+    const sent = yield* projections.getThreadProjection(threadId);
+    assert.lengthOf(sent.runs, 1);
+    const message = sent.messages.find(({ id }) => id === MessageId.make("message:auto"));
+    assert.equal(
+      message?.text,
+      "Message from guest Sam, whom the owner lets message you directly:\n\n/compact",
+    );
+    assert.equal(message?.context?.guest?.text, "/compact");
+
+    // The owner turned approval back on after the server chose to send this one.
+    yield* approve(false);
+    yield* submit("late");
+    const waiting = yield* projections.getThreadProjection(threadId);
+    assert.deepEqual(
+      waiting.thread.guestShare?.messages.map(({ status }) => status),
+      ["sent", "pending"],
+    );
+    assert.lengthOf(waiting.runs, 1);
+  }).pipe(Effect.provide(layerTest)),
+);

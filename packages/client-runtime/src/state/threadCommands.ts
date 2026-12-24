@@ -28,6 +28,7 @@ import {
   type UpdateThreadMetadataInput,
   archiveThread,
   closeGuestShare,
+  updateGuestShare,
   resolveGuestMessage,
   cancelQueuedRun,
   confirmSideChatTurn,
@@ -262,6 +263,7 @@ export function createThreadEnvironmentAtoms<R, E>(
 
     delete: threadCommand("delete", deleteThread),
     closeGuestShare: threadCommand("close-guest-share", closeGuestShare),
+    updateGuestShare: threadCommand("update-guest-share", updateGuestShare),
     resolveGuestMessage: threadCommand("resolve-guest-message", resolveGuestMessage),
     archive: threadCommand("archive", archiveThread),
     unarchive: threadCommand("unarchive", unarchiveThread),

@@ -5,9 +5,11 @@ import {
   GuestShareId,
   GuestStreamEvent,
   MessageId,
+  NodeId,
   OrchestrationV2ThreadHistoryPage,
   ProviderDriverKind,
   RunId,
+  ThreadId,
   TurnItemId,
   type GuestShareView,
   type OrchestrationV2Run,
@@ -240,6 +242,55 @@ describe("GuestPage", () => {
     expect(socket).not.toHaveBeenCalled();
     // The composer names the thread's model, as the owner's does, with nothing to pick.
     await expect.element(screen.getByLabelText("Model: GPT-5.4")).toBeVisible();
+  });
+
+  it("opens a subagent's thread from its row and comes back to the draft", async () => {
+    using _page = visit(`/guest?share=${SHARE_ID}`);
+    const childThreadId = ThreadId.make("thread:child");
+    const subagent = {
+      ...itemBase("agent", 5),
+      type: "subagent",
+      subagentId: NodeId.make("agent"),
+      origin: "provider_native",
+      driver: ProviderDriverKind.make("codex"),
+      providerInstanceId: fixture.thread.providerInstanceId,
+      childThreadId,
+      prompt: "Read the logs",
+      title: "Log reader",
+      result: "Found it",
+    } satisfies OrchestrationV2TurnItem;
+    const main = fakeEventSource(opening([run("run-1", 1, "running")], [...items, subagent]));
+    const child = fakeEventSource(
+      opening(
+        [run("run-1", 1, "completed")],
+        [reply("child-reply", 0, "The token expired.")],
+      ).slice(1),
+    );
+    const urls: string[] = [];
+    using _stream = vi.spyOn(window, "EventSource").mockImplementation(function (url: string) {
+      urls.push(url);
+      return new (url.includes("&thread=") ? child : main)(url);
+    } as never);
+    const container = document.createElement("div");
+    container.style.cssText = "height: 900px; width: 900px; display: flex; flex-direction: column;";
+    await using screen = await render(<GuestPage />, { container });
+
+    await userEvent.fill(screen.getByRole("textbox", { name: "Message" }), "Half a thought");
+    await userEvent.click(screen.getByRole("button", { name: /Log reader/ }));
+    await expect.element(screen.getByText("The token expired.")).toBeVisible();
+    expect(urls.at(-1)).toContain(`share=${SHARE_ID}&thread=${encodeURIComponent(childThreadId)}`);
+    // Reading only: the one composer is the shared thread's, out of reach below.
+    expect(
+      screen
+        .getByRole("textbox")
+        .elements()
+        .filter((box) => !box.closest("[inert]")),
+    ).toEqual([]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await expect
+      .element(screen.getByRole("textbox", { name: "Message" }))
+      .toHaveValue("Half a thought");
   });
 
   it("sends attached files with the message, as form data", async () => {

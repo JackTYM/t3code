@@ -43,7 +43,12 @@ vi.mock("../../state/threads", () => ({
     statusAtom: () => ({ value: "ready" }),
     errorAtom: () => ({ value: null }),
   },
+  threadEnvironment: {},
 }));
+vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
+vi.mock("../../components/ui/ListSection", () => ({ ListSection: Slot }));
+vi.mock("../../components/ui/ListToggleRow", () => ({ ListToggleRow: () => null }));
+vi.mock("../../components/ui/ListChoiceRow", () => ({ ListChoiceRow: () => null }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => created.command }));
 vi.mock("./ThreadGuestShareBar", () => ({
   useThreadGuestShare: () =>
@@ -115,7 +120,11 @@ it.each(["expired", "stopped", "redeemed"] as const)(
       );
     try {
       await act(renderSheet);
-      await act(async () => container.querySelector("button")!.click());
+      await act(async () =>
+        [...container.querySelectorAll("button")]
+          .find((button) => button.textContent?.startsWith("Create"))!
+          .click(),
+      );
       expect(container.textContent).toContain(url);
       created.share = share;
       created.updatedAt = share.createdAt;

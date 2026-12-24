@@ -14,7 +14,8 @@ import {
   mcpClientScopes,
 } from "./auth.ts";
 import { PeerLinkLinkPairingInput } from "./peerLink.ts";
-import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
+import { ORCHESTRATION_V2_WS_METHODS, type OrchestrationV2Command } from "./orchestrationV2.ts";
+import type { GuestShareCreateInput } from "./guestShare.ts";
 import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
@@ -159,7 +160,16 @@ export function clientRpcRequiredScopes(
     return [AuthAccessWriteScope, ...held];
   }
   if (method === WS_METHODS.guestShareCreate) {
-    return [AuthAccessWriteScope, AuthOrchestrationReadScope];
+    // A guest whose messages are not reviewed can run the agent.
+    return (input as GuestShareCreateInput | undefined)?.autoApprove === true
+      ? [AuthAccessWriteScope, AuthOrchestrationReadScope, AuthOrchestrationOperateScope]
+      : [AuthAccessWriteScope, AuthOrchestrationReadScope];
+  }
+  if (
+    method === ORCHESTRATION_V2_WS_METHODS.dispatchCommand &&
+    (input as OrchestrationV2Command | undefined)?.type === "thread.guest-share.update"
+  ) {
+    return [AuthOrchestrationOperateScope, AuthAccessWriteScope, AuthOrchestrationReadScope];
   }
   // Checking a secret source resolves a caller-named reference and applies it to providers.
   if (method === WS_METHODS.serverCheckSecretSource) {

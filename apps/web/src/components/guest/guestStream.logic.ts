@@ -4,6 +4,7 @@ import {
   GUEST_MESSAGE_MAX_ATTACHMENT_BYTES,
   GUEST_MESSAGE_MAX_ATTACHMENTS,
   GUEST_SHARE_PARAM,
+  GUEST_THREAD_PARAM,
   GuestStreamEvent,
   type GuestMessageId,
   type GuestShareView,
@@ -12,6 +13,7 @@ import {
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2TurnItem,
   type ThreadGuestMessage,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { imageMimeType } from "@t3tools/shared/image";
 import { mSource, msg } from "gt-react";
@@ -30,7 +32,7 @@ export interface GuestStreamState extends ThreadStreamState {
   readonly view: GuestShareView | null;
   readonly ended: boolean;
   /**
-   * Messages this page saw waiting that have no transcript row yet. Survives reconnects, and a
+   * Messages this page saw arrive that have no transcript row yet. Survives reconnects, and a
    * message leaves once its row arrives, so a later bounded snapshot cannot bring it back.
    */
   readonly awaitingRowIds: ReadonlySet<GuestMessageId>;
@@ -46,13 +48,21 @@ export const initialGuestStreamState: GuestStreamState = {
 const guestMessageIdOf = (item: OrchestrationV2TurnItem) =>
   item.type === "user_message" ? item.context?.guest?.guestMessageId : undefined;
 
-function withPendingFrom(
+/**
+ * Adds the messages that wait for the owner, and those new since the last view: one sent without
+ * approval is never seen waiting, and it can still queue behind the running turn.
+ */
+function withArrivedFrom(
   awaiting: ReadonlySet<GuestMessageId>,
+  previous: GuestShareView | null,
   view: GuestShareView,
 ): ReadonlySet<GuestMessageId> {
-  const pending = view.messages.filter((message) => message.status === "pending");
-  if (pending.every((message) => awaiting.has(message.id))) return awaiting;
-  return new Set([...awaiting, ...pending.map((message) => message.id)]);
+  const known = previous === null ? null : new Set(previous.messages.map((message) => message.id));
+  const arrived = view.messages.filter(
+    (message) => message.status === "pending" || (known !== null && !known.has(message.id)),
+  );
+  if (arrived.every((message) => awaiting.has(message.id))) return awaiting;
+  return new Set([...awaiting, ...arrived.map((message) => message.id)]);
 }
 
 /** A snapshot keeps each queued run's message, so a page opened while one waits learns of it. */
@@ -133,7 +143,7 @@ export function applyGuestStreamEvent(
       return {
         ...state,
         view: event.view,
-        awaitingRowIds: withPendingFrom(state.awaitingRowIds, event.view),
+        awaitingRowIds: withArrivedFrom(state.awaitingRowIds, state.view, event.view),
       };
     case "thread": {
       const next = applyThreadStreamItem(state, event.item);
@@ -187,7 +197,7 @@ export function unplacedGuestMessages(
   return unplaced.toSorted((a, b) => a.submittedAt.localeCompare(b.submittedAt));
 }
 
-/** "23h left" or "5m left", rounded down but never below "1m left" before expiry. */
+/** "6d left", "23h left" or "5m left", rounded down but never below "1m left" before expiry. */
 export function formatGuestExpiry(
   expiresAt: string,
   nowMs: number,
@@ -196,9 +206,9 @@ export function formatGuestExpiry(
   const remainingMs = Date.parse(expiresAt) - nowMs;
   if (remainingMs <= 0) return resolve(msg("Expired"));
   const minutes = Math.max(1, Math.floor(remainingMs / 60_000));
-  return minutes >= 60
-    ? resolve(msg`${{ hours: Math.floor(minutes / 60) }}h left`)
-    : resolve(msg`${{ minutes }}m left`);
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 48) return resolve(msg`${{ days: Math.floor(hours / 24) }}d left`);
+  return hours >= 1 ? resolve(msg`${{ hours }}h left`) : resolve(msg`${{ minutes }}m left`);
 }
 
 /**
@@ -210,9 +220,21 @@ export function inviteShareId(credential: string): string | null {
   return shareId && signature ? shareId : null;
 }
 
-/** Where the guest page loads a file of the shared thread or of a waiting message. */
-export const guestAttachmentUrl = (shareId: string, attachmentId: string) =>
-  `${GUEST_ATTACHMENT_ROUTE}?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}&id=${encodeURIComponent(attachmentId)}`;
+/** The thread a guest read is for: a subagent's, or the shared thread when `threadId` is null. */
+export interface GuestThreadRef {
+  readonly shareId: string;
+  readonly threadId: ThreadId | null;
+}
+
+/** Names the share and thread to a guest route. */
+export const guestThreadQuery = ({ shareId, threadId }: GuestThreadRef) =>
+  `${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}${
+    threadId === null ? "" : `&${GUEST_THREAD_PARAM}=${encodeURIComponent(threadId)}`
+  }`;
+
+/** Where the guest page loads a file of the thread or of a waiting message. */
+export const guestAttachmentUrl = (ref: GuestThreadRef, attachmentId: string) =>
+  `${GUEST_ATTACHMENT_ROUTE}?${guestThreadQuery(ref)}&id=${encodeURIComponent(attachmentId)}`;
 
 /** Where the guest page loads an image file on the host that an agent message embeds. */
 export const guestMediaUrl = (shareId: string, path: string) =>
@@ -249,7 +271,7 @@ export function guestFilesProblem(
  * Image URLs for the thread's messages, which the timeline shows as previews. The map keeps its
  * identity while the rows do, because the timeline rebuilds its entries when it changes.
  */
-export function createGuestAttachmentUrls(shareId: string) {
+export function createGuestAttachmentUrls(ref: GuestThreadRef) {
   let previousItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem> | null = null;
   let previous: ReadonlyMap<string, string> = new Map();
   return (items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>): ReadonlyMap<string, string> => {
@@ -269,7 +291,7 @@ export function createGuestAttachmentUrls(shareId: string) {
     for (const { item } of items) {
       if (item.type !== "user_message") continue;
       for (const attachment of item.attachments) {
-        next.set(attachment.id, guestAttachmentUrl(shareId, attachment.id));
+        next.set(attachment.id, guestAttachmentUrl(ref, attachment.id));
       }
     }
     previous = next;

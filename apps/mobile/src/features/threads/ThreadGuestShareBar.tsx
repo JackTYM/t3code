@@ -113,7 +113,9 @@ export function ThreadGuestShareBar(props: {
           ? gt`Guest link expired`
           : share.guestName === null
             ? gt`Guest link active`
-            : gt`${{ guestName: share.guestName }} is a guest`}
+            : share.autoApprove === true
+              ? gt`${{ guestName: share.guestName }} is a guest, no approval needed`
+              : gt`${{ guestName: share.guestName }} is a guest`}
       </Text>
       <Button label={gt`Stop sharing`} tone="text" disabled={disabled} onPress={stopSharing} />
     </View>

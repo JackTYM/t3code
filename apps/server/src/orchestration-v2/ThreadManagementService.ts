@@ -939,6 +939,18 @@ const make = Effect.gen(function* () {
             }),
           ),
         );
+      case "thread.guest-message.submit":
+        return command.sendAs === undefined
+          ? Effect.void
+          : orchestrator.getThreadRecords(command.threadId, []).pipe(
+              Effect.flatMap(({ thread }) =>
+                assertProviderInstanceEnabled({
+                  projectId: thread.projectId,
+                  commandId: command.commandId,
+                  instanceId: thread.modelSelection.instanceId,
+                }),
+              ),
+            );
       case "delegated_task.request":
         return orchestrator.getThreadRecords(command.parentThreadId, []).pipe(
           Effect.flatMap((parent) =>

@@ -11,11 +11,21 @@ import {
 } from "./baseSchemas.ts";
 
 /**
- * A guest share lets one unauthenticated browser watch a thread over T3 Connect and propose
- * messages the owner must send or dismiss. The thread projection holds this public state; the
- * credentials are derived from the share id with a server key and never stored.
+ * A guest share lets one unauthenticated browser watch a thread and its subagents over T3 Connect
+ * and propose messages. The owner sends or dismisses each one unless the share is `autoApprove`.
+ * The thread projection holds this public state; the credentials are derived from the share id with
+ * a server key and never stored.
  */
 export const GUEST_SHARE_TTL_MS = 24 * 60 * 60 * 1000;
+export const GUEST_SHARE_MIN_TTL_MS = 60 * 1000;
+export const GUEST_SHARE_MAX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** The lifetimes clients offer. */
+export const GUEST_SHARE_TTL_CHOICES_MS = [
+  60 * 60 * 1000,
+  GUEST_SHARE_TTL_MS,
+  7 * GUEST_SHARE_TTL_MS,
+  GUEST_SHARE_MAX_TTL_MS,
+] as const;
 export const GUEST_MESSAGE_MAX_LENGTH = 4_000;
 export const GUEST_NAME_MAX_LENGTH = 40;
 export const GUEST_PENDING_MESSAGE_LIMIT = 3;
@@ -48,6 +58,8 @@ export const ThreadGuestShare = Schema.Struct({
   expiresAt: IsoDateTime,
   /** Set once, when the guest redeems the link. */
   guestName: Schema.NullOr(TrimmedNonEmptyString),
+  /** The guest's messages reach the agent without the owner sending them. Absent means they wait. */
+  autoApprove: Schema.optional(Schema.Boolean),
   messages: Schema.Array(ThreadGuestMessage),
 });
 export type ThreadGuestShare = typeof ThreadGuestShare.Type;
@@ -55,7 +67,17 @@ export type ThreadGuestShare = typeof ThreadGuestShare.Type;
 export const pendingGuestMessageCount = (share: ThreadGuestShare | null | undefined): number =>
   share?.messages.filter((message) => message.status === "pending").length ?? 0;
 
-export const GuestShareCreateInput = Schema.Struct({ threadId: ThreadId });
+/** How long a link lasts from when it is created or its expiry is reset. */
+export const GuestShareTtlMs = Schema.Int.check(
+  Schema.isBetween({ minimum: GUEST_SHARE_MIN_TTL_MS, maximum: GUEST_SHARE_MAX_TTL_MS }),
+);
+
+export const GuestShareCreateInput = Schema.Struct({
+  threadId: ThreadId,
+  /** Defaults to `GUEST_SHARE_TTL_MS`. */
+  ttlMs: Schema.optional(GuestShareTtlMs),
+  autoApprove: Schema.optional(Schema.Boolean),
+});
 export type GuestShareCreateInput = typeof GuestShareCreateInput.Type;
 
 export const GuestShareCreateResult = Schema.Struct({
@@ -119,6 +141,11 @@ export type GuestSubmitRequest = typeof GuestSubmitRequest.Type;
 export const GUEST_ROUTE_PREFIX = "/api/guest";
 /** The guest page and guest routes name the share they mean with this query parameter. */
 export const GUEST_SHARE_PARAM = "share";
+/**
+ * Reads name one of the shared thread's subagent threads with this query parameter. Without it they
+ * read the shared thread.
+ */
+export const GUEST_THREAD_PARAM = "thread";
 
 /**
  * One session cookie per share, so a guest keeps every link they joined on a host, and a page

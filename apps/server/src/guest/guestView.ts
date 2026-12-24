@@ -32,6 +32,7 @@ export function guestShareView(
     title: thread.title,
     guestName: share.guestName,
     expiresAt: share.expiresAt,
+    ...(share.autoApprove === true ? { autoApprove: true } : {}),
     messages: share.messages,
     model,
   };

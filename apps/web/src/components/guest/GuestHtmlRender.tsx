@@ -1,4 +1,4 @@
-import { GUEST_RENDER_ROUTE, GUEST_SHARE_PARAM } from "@t3tools/contracts";
+import { GUEST_RENDER_ROUTE } from "@t3tools/contracts";
 import {
   type HtmlRenderReference,
   HTML_RENDER_COLUMN_WIDTH,
@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { observeResize } from "~/lib/observeResize";
+import { type GuestThreadRef, guestThreadQuery } from "./guestStream.logic";
 
 /**
  * A visual the agent published, as the guest sees it. The server sends it with a sandbox CSP and
@@ -24,11 +25,11 @@ import { observeResize } from "~/lib/observeResize";
 export function GuestHtmlRender({
   itemId,
   reference,
-  shareId,
+  threadRef,
 }: {
   readonly itemId: string;
   readonly reference: HtmlRenderReference;
-  readonly shareId: string;
+  readonly threadRef: GuestThreadRef;
 }) {
   const theme = useHtmlRenderTheme();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -39,7 +40,7 @@ export function GuestHtmlRender({
   // inline among the shared messages, so its scrollIntoView calls are contained.
   const [src] = useState(
     () =>
-      `${GUEST_RENDER_ROUTE}?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}&item=${encodeURIComponent(itemId)}${htmlRenderThemeFragment(theme)}${HTML_RENDER_CONTAIN_SCROLL_FRAGMENT}`,
+      `${GUEST_RENDER_ROUTE}?${guestThreadQuery(threadRef)}&item=${encodeURIComponent(itemId)}${htmlRenderThemeFragment(theme)}${HTML_RENDER_CONTAIN_SCROLL_FRAGMENT}`,
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the frame box and follows its width with a ResizeObserver before paint
   useLayoutEffect(() => {

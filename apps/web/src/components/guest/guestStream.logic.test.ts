@@ -19,6 +19,7 @@ import { makeThreadProjectionFixture } from "../../test-fixtures";
 import {
   applyGuestStreamEvent,
   createGuestAttachmentUrls,
+  formatGuestExpiry,
   initialGuestStreamState,
   unplacedGuestMessages,
   type GuestStreamState,
@@ -226,6 +227,45 @@ describe("applyGuestStreamEvent", () => {
   });
 });
 
+describe("messages sent without approval", () => {
+  const guestMessageId = GuestMessageId.make("auto");
+  const viewWith = (messages: ReadonlyArray<ThreadGuestMessage>): GuestStreamEvent => ({
+    type: "view",
+    view: {
+      shareId: GuestShareId.make("share-1"),
+      title: "Fix login",
+      guestName: "Sam",
+      expiresAt: "2026-10-24T10:00:00.000Z",
+      autoApprove: true,
+      messages,
+      model: { driver: null, name: "GPT-5.4" },
+    },
+  });
+  const message = (id: GuestMessageId): ThreadGuestMessage => ({
+    id,
+    text: "Why?",
+    status: "sent",
+    submittedAt: "2026-10-23T10:00:00.000Z",
+  });
+
+  it("shows one that queues until its row arrives, but not those from before the page opened", () => {
+    const old = message(GuestMessageId.make("old"));
+    const opened = apply([viewWith([old]), snapshot()]);
+    expect(opened.awaitingRowIds.size).toBe(0);
+    const queued = apply([viewWith([old, message(guestMessageId)])], opened);
+    expect([...queued.awaitingRowIds]).toEqual([guestMessageId]);
+    const placed = apply([itemEvent(2, guestMessageRow("u-auto", guestMessageId))], queued);
+    expect(placed.awaitingRowIds.size).toBe(0);
+  });
+});
+
+it("counts a long link's time left in days", () => {
+  const now = Date.parse("2026-10-23T10:00:00.000Z");
+  const inHours = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
+  expect(formatGuestExpiry(inHours(24 * 7), now)).toBe("7d left");
+  expect(formatGuestExpiry(inHours(47), now)).toBe("47h left");
+});
+
 describe("unplacedGuestMessages", () => {
   const message = (id: string, status: ThreadGuestMessage["status"], submittedAt: string) => ({
     id: GuestMessageId.make(id),
@@ -294,7 +334,7 @@ describe("createGuestAttachmentUrls", () => {
     );
 
   it("keeps Map identity across streaming ticks when attachment ids are unchanged", () => {
-    const resolveUrls = createGuestAttachmentUrls("share-1");
+    const resolveUrls = createGuestAttachmentUrls({ shareId: "share-1", threadId: null });
     const first = resolveUrls([userWithAttachments("u1", ["att-1"]), rowOf(reply("a1", "Hel"), 1)]);
     const second = resolveUrls([
       userWithAttachments("u1", ["att-1"]),

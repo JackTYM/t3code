@@ -52,7 +52,7 @@ import {
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
-import { ThreadGuestShare } from "./guestShare.ts";
+import { GuestShareTtlMs, ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
@@ -3718,6 +3718,16 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
   }),
+  // Changes the current link in place, so its guest stays in.
+  Schema.Struct({
+    type: Schema.Literal("thread.guest-share.update"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    shareId: GuestShareId,
+    autoApprove: Schema.optional(Schema.Boolean),
+    /** Resets the expiry to this long from now. */
+    ttlMs: Schema.optional(GuestShareTtlMs),
+  }),
   Schema.Struct({
     type: Schema.Literal("thread.guest-message.dismiss"),
     commandId: CommandId,
@@ -4239,6 +4249,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
     shareId: GuestShareId,
     host: TrimmedNonEmptyString,
     expiresAt: IsoDateTime,
+    autoApprove: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.guest-share.redeem"),
@@ -4255,6 +4266,11 @@ const OrchestrationV2InternalCommand = Schema.Union([
     guestMessageId: GuestMessageId,
     text: Schema.String,
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
+    /**
+     * Send it as this message in the same commit if the link is `autoApprove`. If the owner has
+     * turned that off since, it waits like any other.
+     */
+    sendAs: Schema.optional(MessageId),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.workspace.move"),

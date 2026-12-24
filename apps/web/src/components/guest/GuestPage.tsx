@@ -14,6 +14,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type ThreadGuestMessage,
   type ThreadGuestMessageStatus,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -23,13 +24,14 @@ import {
   nextEarlierHistoryContinuationBudget,
 } from "@t3tools/client-runtime/state/thread-history-merge";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-import { ArrowUpIcon, PaperclipIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowUpIcon, PaperclipIcon, XIcon } from "lucide-react";
 import {
   useEffect,
   useReducer,
   useRef,
   useState,
   type ClipboardEvent,
+  type ComponentProps,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -66,6 +68,8 @@ import {
   initialGuestStreamState,
   inviteShareId,
   type GuestStreamState,
+  type GuestThreadRef,
+  guestThreadQuery,
   parseGuestStreamEvent,
   unplacedGuestMessages,
 } from "./guestStream.logic";
@@ -138,14 +142,14 @@ const decodeHistoryPage = Schema.decodeUnknownOption(
 
 /** Resolves to the page, or to a message the guest can read. */
 async function fetchGuestHistoryPage(
-  shareId: string,
+  ref: GuestThreadRef,
   cursor: string,
 ): Promise<OrchestrationV2ThreadHistoryPage | string> {
   const m = await getMessages();
   const failed = m(msg("Could not load earlier turns. Try again."));
   try {
     const response = await fetch(
-      `${GUEST_HISTORY_ROUTE}?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}&cursor=${encodeURIComponent(cursor)}&compactIds=1&compactItemBodies=1`,
+      `${GUEST_HISTORY_ROUTE}?${guestThreadQuery(ref)}&cursor=${encodeURIComponent(cursor)}&compactIds=1&compactItemBodies=1`,
     );
     const json: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -260,15 +264,18 @@ export function GuestPage() {
   );
 }
 
-function GuestSession({ shareId }: { readonly shareId: string }) {
+/** Follows one thread of the share: the shared one, or a subagent's when `threadId` names it. */
+function useGuestThreadStream({ shareId, threadId }: GuestThreadRef) {
   const m = useMessages();
-  const gt = useGT();
   const [stream, dispatch] = useReducer(applyGuestStreamEvent, null, () => ({
     ...initialGuestStreamState,
-    awaitingRowIds: readAwaitingRowIds(),
+    // Only the shared thread takes the guest's messages.
+    ...(threadId === null ? { awaitingRowIds: readAwaitingRowIds() } : {}),
   }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists the awaiting row ids to sessionStorage so a reload keeps them
-  useEffect(() => writeAwaitingRowIds(stream.awaitingRowIds), [stream.awaitingRowIds]);
+  useEffect(() => {
+    if (threadId === null) writeAwaitingRowIds(stream.awaitingRowIds);
+  }, [threadId, stream.awaitingRowIds]);
   // EventSource closes for good only on a non-200 response, which the guest routes send for a
   // missing, invalid, or ended session. Network drops reconnect on their own.
   const [rejected, setRejected] = useState(false);
@@ -291,7 +298,7 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
     while (true) {
       const request = { cursor, error: null };
       setHistoryLoad(request);
-      const result = await fetchGuestHistoryPage(shareId, cursor);
+      const result = await fetchGuestHistoryPage({ shareId, threadId }, cursor);
       if (snapshotGenRef.current !== startGen) return;
       if (typeof result === "string") {
         setHistoryLoad((current) =>
@@ -325,16 +332,10 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
           onLoadEarlier,
         };
 
-  const broadcasting = useBroadcastModeEnabled();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sets document.title to the shared thread's title
-  useEffect(() => {
-    if (stream.view) document.title = broadcasting ? APP_DISPLAY_NAME : stream.view.title;
-  }, [broadcasting, stream.view]);
-
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the guest EventSource stream and closes it on cleanup
   useEffect(() => {
     const source = new EventSource(
-      `${GUEST_ROUTE_PREFIX}/stream?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}&compactTurnItems=1&dedupeBodies=1&compactIds=1&textDeltas=1&compactItemBodies=1&pruneOffWindowMessages=1`,
+      `${GUEST_ROUTE_PREFIX}/stream?${guestThreadQuery({ shareId, threadId })}&compactTurnItems=1&dedupeBodies=1&compactIds=1&textDeltas=1&compactItemBodies=1&pruneOffWindowMessages=1`,
     );
     source.addEventListener("message", (message) => {
       const event = parseGuestStreamEvent(message.data);
@@ -353,7 +354,26 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
       snapshotGenRef.current += 1;
       source.close();
     };
-  }, [shareId]);
+  }, [shareId, threadId]);
+
+  return { stream, rejected, historyControls };
+}
+
+function GuestSession({ shareId }: { readonly shareId: string }) {
+  const gt = useGT();
+  const { stream, rejected, historyControls } = useGuestThreadStream({ shareId, threadId: null });
+  // The subagent threads opened from one another, the one on screen last.
+  const [openThreadIds, setOpenThreadIds] = useState<ReadonlyArray<ThreadId>>([]);
+  const openThread = useStableCallback((threadId: ThreadId) =>
+    setOpenThreadIds((current) => [...current, threadId]),
+  );
+  const openThreadId = openThreadIds.at(-1);
+
+  const broadcasting = useBroadcastModeEnabled();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sets document.title to the shared thread's title
+  useEffect(() => {
+    if (stream.view) document.title = broadcasting ? APP_DISPLAY_NAME : stream.view.title;
+  }, [broadcasting, stream.view]);
 
   if (stream.ended || (rejected && stream.view !== null)) {
     return (
@@ -363,12 +383,34 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
   if (stream.view !== null) {
     if (stream.projection === null) return <Notice title={gt`Connecting...`} />;
     return (
-      <GuestThread
-        view={stream.view}
-        projection={stream.projection}
-        awaitingRowIds={stream.awaitingRowIds}
-        historyControls={historyControls}
-      />
+      <OwnerMessageAuthorContext
+        value={gt({ context: "author of the thread owner's messages, on the guest page" })`Owner`}
+      >
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* Stays laid out below an open subagent, so the draft and scroll position survive. */}
+          <div className="flex min-h-0 flex-1 flex-col" inert={openThreadId !== undefined}>
+            <GuestThread
+              view={stream.view}
+              projection={stream.projection}
+              awaitingRowIds={stream.awaitingRowIds}
+              historyControls={historyControls}
+              onOpenThread={openThread}
+            />
+          </div>
+          {openThreadId === undefined ? null : (
+            <div className="absolute inset-0 z-10 flex flex-col bg-background">
+              <GuestSubagentThread
+                key={openThreadId}
+                shareId={shareId}
+                threadId={openThreadId}
+                expiresAt={stream.view.expiresAt}
+                onOpenThread={openThread}
+                onBack={() => setOpenThreadIds((current) => current.slice(0, -1))}
+              />
+            </div>
+          )}
+        </div>
+      </OwnerMessageAuthorContext>
     );
   }
   if (!rejected) return <Notice title={gt`Connecting...`} />;
@@ -436,83 +478,171 @@ function NameForm({
           <T context="verb, join a shared thread">Join</T>
         </Button>
         <p className="text-xs text-muted-foreground">
-          <T>The owner sees your name and approves each message before the agent gets it.</T>
+          <T>The owner sees your name and can review your messages before the agent gets them.</T>
         </p>
       </form>
     </main>
   );
 }
 
-/** The owner's timeline, read-only, with the guest's own messages and composer below it. */
+/** The owner's timeline of one thread, read-only, loading everything through the guest routes. */
+function GuestTimeline({
+  threadRef,
+  projection,
+  historyControls,
+  onOpenThread,
+  renderFooter,
+  children,
+}: {
+  readonly threadRef: GuestThreadRef;
+  readonly projection: OrchestrationV2ThreadProjection;
+  readonly historyControls: MessagesTimelineHistoryControls | undefined;
+  readonly onOpenThread: (threadId: ThreadId) => void;
+} & Pick<ComponentProps<typeof ReadOnlyThreadTimeline>, "renderFooter" | "children">) {
+  const [attachmentUrls] = useState(() => createGuestAttachmentUrls(threadRef));
+  // Expanded rows read detail and command output through the guest routes.
+  const [turnItemSource] = useState(() => guestTurnItemSource(threadRef));
+  const openFile = useStableCallback((file: { readonly id: string }) =>
+    openInNewTab(guestAttachmentUrl(threadRef, file.id)),
+  );
+  const hostImageUrl = useStableCallback((path: string) => guestMediaUrl(threadRef.shareId, path));
+  const renderHtmlRender = useStableCallback(
+    (row: Extract<TimelineRow, { kind: "html-render" }>) => (
+      <GuestHtmlRender itemId={row.id} reference={row.htmlRender} threadRef={threadRef} />
+    ),
+  );
+  return (
+    <main className="flex min-h-0 flex-1 flex-col">
+      <HostImageUrlContext value={hostImageUrl}>
+        <ReadOnlyThreadTimeline
+          // No ":" so the timeline finds no environment thread behind the key.
+          threadKey={
+            threadRef.threadId === null
+              ? `guest-${threadRef.shareId}`
+              : `guest-${threadRef.shareId}-${encodeURIComponent(threadRef.threadId)}`
+          }
+          projection={projection}
+          historyControls={historyControls}
+          turnItemSource={turnItemSource}
+          attachmentUrls={attachmentUrls}
+          onImageExpand={openExpandedImage}
+          onFileOpen={openFile}
+          renderHtmlRender={renderHtmlRender}
+          onOpenThread={onOpenThread}
+          {...(renderFooter === undefined ? {} : { renderFooter })}
+        >
+          {children}
+        </ReadOnlyThreadTimeline>
+      </HostImageUrlContext>
+    </main>
+  );
+}
+
+/** A subagent's thread, opened from the row that names it. The guest can read it, not write to it. */
+function GuestSubagentThread({
+  shareId,
+  threadId,
+  expiresAt,
+  onOpenThread,
+  onBack,
+}: {
+  readonly shareId: string;
+  readonly threadId: ThreadId;
+  readonly expiresAt: string;
+  readonly onOpenThread: (threadId: ThreadId) => void;
+  readonly onBack: () => void;
+}) {
+  const gt = useGT();
+  const { stream, rejected, historyControls } = useGuestThreadStream({ shareId, threadId });
+  const { projection } = stream;
+  const title = projection?.thread.title ?? "";
+  return (
+    <>
+      <header className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
+        <Button
+          autoFocus
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label={gt`Back`}
+          onClick={onBack}
+        >
+          <ArrowLeftIcon className="rtl:rotate-180" />
+        </Button>
+        <h1 className="min-w-0 flex-1 truncate text-sm font-medium" dir={textDirection(title)}>
+          {title}
+        </h1>
+        <ExpiryLabel expiresAt={expiresAt} />
+      </header>
+      {stream.ended || rejected ? (
+        <Notice title={gt`This conversation is not available`} />
+      ) : projection === null ? (
+        <Notice title={gt`Connecting...`} />
+      ) : (
+        <GuestTimeline
+          threadRef={{ shareId, threadId }}
+          projection={projection}
+          historyControls={historyControls}
+          onOpenThread={onOpenThread}
+        >
+          {() => null}
+        </GuestTimeline>
+      )}
+    </>
+  );
+}
+
+/** The shared thread, with the guest's own messages and composer below it. */
 function GuestThread({
-  view: { shareId, title, expiresAt, messages, model },
+  view: { shareId, title, expiresAt, messages, model, autoApprove },
   projection,
   awaitingRowIds,
   historyControls,
+  onOpenThread,
 }: {
   readonly view: GuestShareView;
   readonly projection: OrchestrationV2ThreadProjection;
   readonly awaitingRowIds: GuestStreamState["awaitingRowIds"];
   readonly historyControls: MessagesTimelineHistoryControls | undefined;
+  readonly onOpenThread: (threadId: ThreadId) => void;
 }) {
-  const gt = useGT();
-  // Files load through the guest route.
-  const [attachmentUrls] = useState(() => createGuestAttachmentUrls(shareId));
-  // Expanded rows read detail and command output through the guest routes.
-  const [turnItemSource] = useState(() => guestTurnItemSource(shareId));
-  const openFile = useStableCallback((file: { readonly id: string }) =>
-    openInNewTab(guestAttachmentUrl(shareId, file.id)),
-  );
-  const hostImageUrl = useStableCallback((path: string) => guestMediaUrl(shareId, path));
-  const renderHtmlRender = useStableCallback(
-    (row: Extract<TimelineRow, { kind: "html-render" }>) => (
-      <GuestHtmlRender itemId={row.id} reference={row.htmlRender} shareId={shareId} />
-    ),
-  );
   return (
-    <OwnerMessageAuthorContext
-      value={gt({ context: "author of the thread owner's messages, on the guest page" })`Owner`}
-    >
+    <>
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
         <h1 className="min-w-0 flex-1 truncate text-sm font-medium" dir={textDirection(title)}>
           {title}
         </h1>
         <ExpiryLabel expiresAt={expiresAt} />
       </header>
-      <main className="flex min-h-0 flex-1 flex-col">
-        <HostImageUrlContext value={hostImageUrl}>
-          <ReadOnlyThreadTimeline
-            // No ":" so the timeline finds no environment thread behind the key.
-            threadKey={`guest-${shareId}`}
-            projection={projection}
-            historyControls={historyControls}
-            turnItemSource={turnItemSource}
-            attachmentUrls={attachmentUrls}
-            onImageExpand={openExpandedImage}
-            onFileOpen={openFile}
-            renderHtmlRender={renderHtmlRender}
-            renderFooter={(items) => {
-              const unplaced = unplacedGuestMessages(messages, items, awaitingRowIds);
-              return unplaced.length === 0 ? null : (
-                <ol className="chat-content-lane flex flex-col gap-4 pb-4">
-                  {unplaced.map((message) => (
-                    <li key={message.id}>
-                      <UnplacedGuestMessage shareId={shareId} message={message} />
-                    </li>
-                  ))}
-                </ol>
-              );
-            }}
-          >
-            {({ scrollToEnd }) => (
-              <div className={cn(LANE, "shrink-0 pb-4")}>
-                <GuestComposer shareId={shareId} model={model} onSent={scrollToEnd} />
-              </div>
-            )}
-          </ReadOnlyThreadTimeline>
-        </HostImageUrlContext>
-      </main>
-    </OwnerMessageAuthorContext>
+      <GuestTimeline
+        threadRef={{ shareId, threadId: null }}
+        projection={projection}
+        historyControls={historyControls}
+        onOpenThread={onOpenThread}
+        renderFooter={(items) => {
+          const unplaced = unplacedGuestMessages(messages, items, awaitingRowIds);
+          return unplaced.length === 0 ? null : (
+            <ol className="chat-content-lane flex flex-col gap-4 pb-4">
+              {unplaced.map((message) => (
+                <li key={message.id}>
+                  <UnplacedGuestMessage shareId={shareId} message={message} />
+                </li>
+              ))}
+            </ol>
+          );
+        }}
+      >
+        {({ scrollToEnd }) => (
+          <div className={cn(LANE, "shrink-0 pb-4")}>
+            <GuestComposer
+              shareId={shareId}
+              model={model}
+              autoApprove={autoApprove === true}
+              onSent={scrollToEnd}
+            />
+          </div>
+        )}
+      </GuestTimeline>
+    </>
   );
 }
 
@@ -549,7 +679,8 @@ function UnplacedGuestMessage({
   const served = message.status !== "dismissed";
   const gt = useGT();
   const m = useMessages();
-  const url = (attachment: { readonly id: string }) => guestAttachmentUrl(shareId, attachment.id);
+  const url = (attachment: { readonly id: string }) =>
+    guestAttachmentUrl({ shareId, threadId: null }, attachment.id);
   return (
     <div className="flex flex-col items-end gap-1">
       <GuestMessageName name={gt({ context: "the guest's own messages" })`You`} />
@@ -623,10 +754,12 @@ function StagedImage({ file }: { readonly file: File }) {
 function GuestComposer({
   shareId,
   model,
+  autoApprove,
   onSent,
 }: {
   readonly shareId: GuestShareView["shareId"];
   readonly model: GuestThreadModel;
+  readonly autoApprove: boolean;
   /** The guest's own message comes into view even if they had scrolled up, as the owner's does. */
   readonly onSent: () => void;
 }) {
@@ -793,7 +926,11 @@ function GuestComposer({
           </p>
         ) : (
           <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            <T>The owner approves each message</T>
+            {autoApprove ? (
+              <T>Messages go straight to the agent</T>
+            ) : (
+              <T>The owner approves each message</T>
+            )}
           </p>
         )}
         <button

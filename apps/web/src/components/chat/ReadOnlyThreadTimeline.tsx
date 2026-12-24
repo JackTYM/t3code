@@ -9,6 +9,7 @@ import {
   EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadProjection,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { useRef, useState, type ReactNode } from "react";
 
@@ -40,8 +41,8 @@ const ignore = () => {};
 
 /**
  * A thread's own timeline, built from its projection alone and read-only: every action that would
- * reach the thread's environment (fork, revert, reply, diffs, files, other threads, shell,
- * approvals) is left out, so its control does not render. The guest page and a linked
+ * reach the thread's environment (fork, revert, reply, diffs, files, shell, approvals) is left out,
+ * so its control does not render. The guest page and a linked
  * environment's thread both show a thread this way.
  */
 export function ReadOnlyThreadTimeline(props: {
@@ -58,6 +59,8 @@ export function ReadOnlyThreadTimeline(props: {
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
   readonly onFileOpen: (file: ChatFileAttachment) => void;
   readonly renderHtmlRender: (row: Extract<TimelineRow, { kind: "html-render" }>) => ReactNode;
+  /** Opens a thread a row names, such as a subagent's. Without it no row offers to. */
+  readonly onOpenThread?: (threadId: ThreadId) => void;
   readonly renderFooter?: (items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) => ReactNode;
   /** What stands below the timeline, where the composer would. */
   readonly children: (controls: { readonly scrollToEnd: () => void }) => ReactNode;
@@ -112,7 +115,7 @@ export function ReadOnlyThreadTimeline(props: {
           lockSelectionDuringTimelineDrag(composerSlotRef.current, ownerWindow);
         }}
       >
-        <SideThreadsOpenContext value={false}>
+        <SideThreadsOpenContext value={props.onOpenThread !== undefined}>
           <MessagesTimeline
             listRef={listRef}
             timelineEntries={entries}
@@ -123,7 +126,7 @@ export function ReadOnlyThreadTimeline(props: {
             turnDiffSummaries={NO_TURN_DIFFS}
             runs={projection.runs}
             routeThreadKey={threadKey}
-            onOpenThread={ignore}
+            onOpenThread={props.onOpenThread ?? ignore}
             supportsConversationRollback={false}
             onRevertToTurnCount={ignore}
             isRevertingCheckpoint={false}

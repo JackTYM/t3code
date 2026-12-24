@@ -24,6 +24,7 @@ export const GuestShareView = Schema.Struct({
   title: Schema.String,
   guestName: TrimmedNonEmptyString,
   expiresAt: IsoDateTime,
+  autoApprove: Schema.optional(Schema.Boolean),
   messages: Schema.Array(ThreadGuestMessage),
   model: GuestThreadModel,
 });
@@ -32,7 +33,7 @@ export type GuestShareView = typeof GuestShareView.Type;
 /**
  * The shared thread as the owner's client gets it: `thread` carries the same stream items the
  * owner's thread subscription sends, starting with a snapshot on every (re)connect. `view` is the
- * share itself, sent first and again when it changes.
+ * share itself, sent first and again when it changes. A subagent thread's stream has no `view`.
  */
 export const GuestStreamEvent = Schema.Union([
   Schema.Struct({ type: Schema.Literal("view"), view: GuestShareView }),

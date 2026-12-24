@@ -9,7 +9,8 @@ import {
   GUEST_SHARE_PARAM,
   GUEST_MESSAGE_MAX_ATTACHMENT_BYTES,
   GUEST_MESSAGE_MAX_ATTACHMENTS,
-  GUEST_SHARE_TTL_MS,
+  GUEST_SHARE_MAX_TTL_MS,
+  GUEST_THREAD_PARAM,
   GuestRedeemRequest,
   GuestStreamEvent,
   GuestSubmitRequest,
@@ -18,6 +19,7 @@ import {
   OrchestrationV2CommandOutputFrame,
   OrchestrationV2GetTurnItemResult,
   OrchestrationV2ThreadHistoryPage,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as Duration from "effect/Duration";
@@ -92,6 +94,23 @@ const itemParam = Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
   new URLSearchParams(request.url.split("?", 2)[1] ?? "").get("item"),
 );
 
+/** The subagent thread a read names in `?thread=`, or undefined for the shared thread. */
+const threadParam = Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
+  const id = new URLSearchParams(request.url.split("?", 2)[1] ?? "").get(GUEST_THREAD_PARAM);
+  return id ? ThreadId.make(id) : undefined;
+});
+
+// The share decides when access ends; the cookie only has to outlast it. The owner can move the
+// expiry up to the maximum from any moment, so the stream renews the cookie each time it opens.
+const setSessionCookie = (shareId: string, token: string) =>
+  HttpServerResponse.setCookie(guestSessionCookieName(shareId), token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    path: GUEST_ROUTE_PREFIX,
+    maxAge: Duration.millis(GUEST_SHARE_MAX_TTL_MS),
+  });
+
 // Guest JSON bodies are a name or one message; anyone who can reach the tunnel can post them.
 const JSON_MAX_BODY_BYTES = 64 * 1024;
 const readJson = Effect.gen(function* () {
@@ -115,13 +134,7 @@ const redeemRoute = HttpRouter.add(
     return yield* guestShares.redeem(body.value).pipe(
       Effect.flatMap(({ token, shareId }) =>
         HttpServerResponse.empty({ status: 204, headers: NO_STORE }).pipe(
-          HttpServerResponse.setCookie(guestSessionCookieName(shareId), token, {
-            httpOnly: true,
-            secure: true,
-            sameSite: "strict",
-            path: GUEST_ROUTE_PREFIX,
-            maxAge: Duration.millis(GUEST_SHARE_TTL_MS),
-          }),
+          setSessionCookie(shareId, token),
         ),
       ),
       Effect.catchTags({ GuestShareAccessError: errorResponse }),
@@ -213,8 +226,11 @@ const streamRoute = HttpRouter.add(
     const compactItemBodies = params.get("compactItemBodies") === "1";
     const pruneOffWindowMessages = params.get("pruneOffWindowMessages") === "1";
     const guestShares = yield* GuestShareService;
+    const session = yield* sessionToken;
+    const threadId = yield* threadParam;
     return yield* guestShares
-      .stream(yield* sessionToken, {
+      .stream(session, {
+        ...(threadId === undefined ? {} : { threadId }),
         compactTurnItems,
         dedupeBodies,
         compactIds,
@@ -224,6 +240,7 @@ const streamRoute = HttpRouter.add(
       })
       .pipe(
         Effect.map((events) => eventStreamResponse(events, encodeStreamEvent)),
+        Effect.flatMap(setSessionCookie(requestedShareId(request) ?? "", session)),
         Effect.catchTags({ GuestShareAccessError: errorResponse }),
       );
   }),
@@ -253,7 +270,7 @@ const renderRoute = HttpRouter.add(
     const itemId = yield* itemParam;
     if (!itemId) return yield* badRequest;
     const guestShares = yield* GuestShareService;
-    return yield* guestShares.render(yield* sessionToken, itemId).pipe(
+    return yield* guestShares.render(yield* sessionToken, itemId, yield* threadParam).pipe(
       Effect.flatMap(({ path, title }) =>
         assetFileResponse({ path, mimeType: "text/html", fileName: htmlRenderFileName(title) }),
       ),
@@ -271,7 +288,7 @@ const itemRoute = HttpRouter.add(
     const itemId = yield* itemParam;
     if (!itemId) return yield* badRequest;
     const guestShares = yield* GuestShareService;
-    return yield* guestShares.item(yield* sessionToken, itemId).pipe(
+    return yield* guestShares.item(yield* sessionToken, itemId, yield* threadParam).pipe(
       Effect.flatMap((result) =>
         encodeItem(result).pipe(
           Effect.mapError((cause) => new GuestShareAccessError({ reason: "unavailable", cause })),
@@ -294,15 +311,17 @@ const historyRoute = HttpRouter.add(
     const compactIds = params.get("compactIds") === "1";
     const compactItemBodies = params.get("compactItemBodies") === "1";
     const guestShares = yield* GuestShareService;
-    return yield* guestShares.history(yield* sessionToken, cursor, { compactItemBodies }).pipe(
-      Effect.flatMap((page) =>
-        encodeHistoryPage(compactIds ? { ...page, idTable: true as const } : page).pipe(
-          Effect.mapError((cause) => new GuestShareAccessError({ reason: "unavailable", cause })),
+    return yield* guestShares
+      .history(yield* sessionToken, cursor, { threadId: yield* threadParam, compactItemBodies })
+      .pipe(
+        Effect.flatMap((page) =>
+          encodeHistoryPage(compactIds ? { ...page, idTable: true as const } : page).pipe(
+            Effect.mapError((cause) => new GuestShareAccessError({ reason: "unavailable", cause })),
+          ),
         ),
-      ),
-      Effect.map((body) => HttpServerResponse.jsonUnsafe(body, { headers: NO_STORE })),
-      Effect.catchTags({ GuestShareAccessError: errorResponse }),
-    );
+        Effect.map((body) => HttpServerResponse.jsonUnsafe(body, { headers: NO_STORE })),
+        Effect.catchTags({ GuestShareAccessError: errorResponse }),
+      );
   }),
 );
 
@@ -315,7 +334,7 @@ const commandOutputRoute = HttpRouter.add(
     const itemId = yield* itemParam;
     if (!itemId) return yield* badRequest;
     const guestShares = yield* GuestShareService;
-    return yield* guestShares.commandOutput(yield* sessionToken, itemId).pipe(
+    return yield* guestShares.commandOutput(yield* sessionToken, itemId, yield* threadParam).pipe(
       Effect.map((frames) => eventStreamResponse(frames, encodeOutputFrame)),
       Effect.catchTags({ GuestShareAccessError: errorResponse }),
     );
@@ -332,24 +351,26 @@ const attachmentRoute = HttpRouter.add(
     const attachmentId = new URLSearchParams(request.url.split("?", 2)[1] ?? "").get("id");
     if (!attachmentId) return yield* badRequest;
     const guestShares = yield* GuestShareService;
-    return yield* guestShares.attachment(yield* sessionToken, attachmentId).pipe(
-      Effect.flatMap(({ path, attachment }) =>
-        HttpServerResponse.file(path, {
-          headers: {
-            ...FILE_HEADERS,
-            ...(attachment.type === "image" &&
-            isProviderSendTurnSupportedImageMimeType(attachment.mimeType)
-              ? { "content-type": attachment.mimeType }
-              : {
-                  "content-type": "application/octet-stream",
-                  "content-disposition": downloadContentDisposition(attachment.name),
-                }),
-          },
-        }),
-      ),
-      Effect.catchTags({ GuestShareAccessError: errorResponse }),
-      Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 500, headers: NO_STORE })),
-    );
+    return yield* guestShares
+      .attachment(yield* sessionToken, attachmentId, yield* threadParam)
+      .pipe(
+        Effect.flatMap(({ path, attachment }) =>
+          HttpServerResponse.file(path, {
+            headers: {
+              ...FILE_HEADERS,
+              ...(attachment.type === "image" &&
+              isProviderSendTurnSupportedImageMimeType(attachment.mimeType)
+                ? { "content-type": attachment.mimeType }
+                : {
+                    "content-type": "application/octet-stream",
+                    "content-disposition": downloadContentDisposition(attachment.name),
+                  }),
+            },
+          }),
+        ),
+        Effect.catchTags({ GuestShareAccessError: errorResponse }),
+        Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 500, headers: NO_STORE })),
+      );
   }),
 );
 
