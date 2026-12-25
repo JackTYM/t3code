@@ -6,6 +6,7 @@
  * call the underlying commands directly and must not come through here.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -77,6 +78,7 @@ export function useOpenFile(input: {
     revealInFileManagerLabelForEnvironment(environmentId, serverConfig) !== undefined;
 
   return (request) => {
+    const workspacePath = projectPanelPath(request.workspacePath);
     const target = resolveFileOpenTarget({
       event: request.event ?? NO_MODIFIER,
       preference,
@@ -86,13 +88,13 @@ export function useOpenFile(input: {
 
     if (target === "panel") {
       if (!threadRef) return;
-      useRightPanelStore.getState().openFile(threadRef, request.workspacePath, request.line);
+      useRightPanelStore.getState().openFile(threadRef, workspacePath, request.line);
       return;
     }
 
     // Guaranteed by the capability gate above: neither non-panel target is
     // reachable without a cwd to resolve the path against.
-    const absolutePath = resolvePathLinkTarget(request.workspacePath, cwd ?? "");
+    const absolutePath = resolvePathLinkTarget(workspacePath, cwd ?? "");
     if (target === "editor") {
       void openInPreferredEditor(absolutePath).then((result) => {
         reportOpenFailure("Unable to open file", result);
