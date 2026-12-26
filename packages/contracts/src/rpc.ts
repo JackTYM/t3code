@@ -467,6 +467,7 @@ import {
   UsageThreadCosts,
   UsageThreadCostsInput,
 } from "./usage.ts";
+import { WrappedHistory, WrappedReadError } from "./wrapped.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -736,6 +737,7 @@ export const WS_METHODS = {
   serverRefreshUsageRates: "server.refreshUsageRates",
   serverGetUsageModelRates: "server.getUsageModelRates",
   serverGetUsageThreadCosts: "server.getUsageThreadCosts",
+  serverGetWrappedHistory: "server.getWrappedHistory",
 
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
@@ -1412,6 +1414,12 @@ const WsServerGetUsageThreadCostsRpc = Rpc.make(WS_METHODS.serverGetUsageThreadC
   payload: UsageThreadCostsInput,
   success: UsageThreadCosts,
   error: EnvironmentAuthorizationError,
+});
+
+const WsServerGetWrappedHistoryRpc = Rpc.make(WS_METHODS.serverGetWrappedHistory, {
+  payload: Schema.Struct({}),
+  success: WrappedHistory,
+  error: Schema.Union([EnvironmentAuthorizationError, WrappedReadError]),
 });
 
 const WsServerSignalProcessRpc = Rpc.make(WS_METHODS.serverSignalProcess, {
@@ -2991,6 +2999,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshUsageRatesRpc,
   WsServerGetUsageModelRatesRpc,
   WsServerGetUsageThreadCostsRpc,
+  WsServerGetWrappedHistoryRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
