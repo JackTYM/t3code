@@ -18,7 +18,7 @@ Turn on **Run messages without approval** when you create the link, or later for
 
 To change approval or reset the expiry without a new link, choose **Share with guest** on the thread again and save. Turning approval back on applies to the next message. Messages already waiting stay until you send or dismiss them.
 
-Choose **Stop sharing** anytime to revoke immediately. Archiving the thread, generating a new link, or unlinking T3 Connect also ends the link.
+Choose **Stop sharing** in the thread anytime to revoke immediately. To see every thread a machine shares, open **Settings → Sharing & access** and pick the machine (on mobile: **Settings → Environments**, then the machine). **Shared threads** lists each link that has not expired, used or not, with its own **Stop sharing**. Archiving the thread, generating a new link, or unlinking T3 Connect also ends the link.
 
 ## What guests can see and attach
 
