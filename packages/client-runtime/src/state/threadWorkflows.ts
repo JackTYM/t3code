@@ -378,7 +378,7 @@ export function resolveAssistantReplyEditing(input: {
   };
 }
 
-export function canDetachThreadProviderSession(projection: Projection): boolean {
+export function canDetachThreadProviderSession(projection: ProviderSessionSource): boolean {
   const session = resolveThreadProviderSession(projection);
   return session !== null && session.status !== "stopped" && session.status !== "error";
 }
