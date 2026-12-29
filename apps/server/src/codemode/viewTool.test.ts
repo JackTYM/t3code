@@ -109,25 +109,21 @@ describe("view", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect.skipIf(!symlinksSupported)("never leaves the workspace", () =>
+  it.effect("opens a picture outside the workspace by its absolute path", () =>
     Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const { root, media, view } = yield* setup;
       const outside = yield* makeRoot;
-      yield* writeBytes(outside, "x.png", pngBytes(1, 1));
-      yield* fileSystem.symlink(path.join(outside, "x.png"), path.join(root, "escape.png"));
-      yield* fileSystem.symlink(outside, path.join(root, "dir"));
-      for (const requested of [
-        "escape.png",
-        "dir/x.png",
-        "../x.png",
-        path.join(outside, "x.png"),
-        "~/x.png",
-      ]) {
-        expect(yield* failure(view, { path: requested })).toContain("is outside the workspace");
-      }
-      expect(yield* media.attachments).toEqual([]);
+      yield* writeBytes(outside, "x.png", pngBytes(3, 4));
+      yield* writeBytes(outside, "secret.txt", "token");
+      const absolute = path.join(outside, "x.png");
+      expect((yield* call(view, { path: absolute })).path).toBe(absolute);
+      expect((yield* call(view, { path: path.relative(root, absolute) })).attachmentIndex).toBe(1);
+      expect(yield* failure(view, { path: path.join(outside, "secret.txt") })).toContain(
+        "is not a png, jpeg, gif or webp image",
+      );
+      expect(yield* failure(view, { path: "~/x.png" })).toContain("spell out the home folder");
+      expect(yield* media.attachments).toHaveLength(1);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

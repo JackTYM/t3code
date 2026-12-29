@@ -59,6 +59,28 @@ describe("decide", () => {
     }
   });
 
+  it("asks before a picture outside the workspace, except in full access", () => {
+    for (const interactionMode of INTERACTION_MODES) {
+      for (const runtimeMode of RUNTIME_MODES) {
+        expect(
+          decide(context({ runtimeMode, interactionMode }), {
+            tool: "view",
+            input: { path: "/tmp/shot.png" },
+          }),
+        ).toEqual(
+          runtimeMode === "full-access"
+            ? { kind: "allow" }
+            : {
+                kind: "allow-if-inside",
+                paths: ["/tmp/shot.png"],
+                repoWide: false,
+                question: "/tmp/shot.png (outside the workspace)",
+              },
+        );
+      }
+    }
+  });
+
   // [runtime mode, edit decision, read-only shell decision, other shell decision] outside plan
   // and the read-only sandbox.
   const MATRIX = [

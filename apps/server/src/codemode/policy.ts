@@ -30,7 +30,7 @@ export interface PolicyContext {
 
 export type PolicyDecision =
   | { readonly kind: "allow" }
-  /** A command proven read-only by its shape; allowed once its argument paths are checked on disk. */
+  /** A picture, or a command proven read-only by its shape; allowed once its paths are checked on disk. */
   | {
       readonly kind: "allow-if-inside";
       readonly paths: ReadonlyArray<string>;
@@ -158,8 +158,9 @@ const approvalQuestion = (tool: CodeModeToolName, input: unknown): string => {
     case "read":
     case "glob":
     case "grep":
-    case "view":
       return summarizeCall(tool, input);
+    case "view":
+      return `${revealed(text(fields.path), false).trim()} (outside the workspace)`;
   }
 };
 
@@ -207,6 +208,16 @@ export const decide = (
   call: { readonly tool: CodeModeToolName; readonly input: unknown },
 ): PolicyDecision => {
   const access = accessOf(call.tool);
+  // The other reads are walled in. A picture may be anywhere (screenshots land in temp folders), and
+  // the tool can only return image bytes, so one outside the workspace asks like a command would.
+  if (call.tool === "view" && context.runtimeMode !== "full-access") {
+    return {
+      kind: "allow-if-inside",
+      paths: [text(record(call.input).path)],
+      repoWide: false,
+      question: approvalQuestion("view", call.input),
+    };
+  }
   // Containment is a wall in every mode, so reading never asks.
   if (access === "read") return { kind: "allow" };
 

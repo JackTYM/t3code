@@ -676,13 +676,19 @@ it.effect("a mode switch while an MCP card waits is decided again with the permi
   }),
 );
 
-it.effect("a view is a silent read, listed as view", () =>
+it.effect("a view inside the workspace is silent, and one outside asks", () =>
   Effect.gen(function* () {
-    const { asked, bridge, before } = yield* mcpBridge({ modes: planModes });
-    yield* before("view", { path: "docs/shot.png" });
+    const { asked, checked, bridge } = yield* readOnlyBridge(({ paths }) =>
+      Effect.succeed(paths[0] === "docs/shot.png"),
+    );
+    yield* bridge.before({ name: "view", input: { path: "docs/shot.png" }, key: "run:1" });
     expect(asked).toEqual([]);
+    yield* bridge.before({ name: "view", input: { path: "/tmp/shot.png" }, key: "run:2" });
+    expect(asked).toEqual(["Script step 2: view image /tmp/shot.png (outside the workspace)"]);
+    expect(checked[0]).toEqual({ cwd: undefined, paths: ["docs/shot.png"], repoWide: false });
     expect(yield* bridge.calls).toEqual([
-      expect.objectContaining({ tool: "view", access: "read", summary: "docs/shot.png" }),
+      expect.objectContaining({ tool: "view", access: "read", decision: "allowed" }),
+      expect.objectContaining({ tool: "view", summary: "/tmp/shot.png", decision: "approved" }),
     ]);
   }),
 );
