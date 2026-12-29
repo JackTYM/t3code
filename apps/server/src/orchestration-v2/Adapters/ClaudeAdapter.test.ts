@@ -6072,6 +6072,94 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  const viewedImagesResult = [
+    {
+      type: "text" as const,
+      text: JSON.stringify({
+        ok: true,
+        calls: [],
+        images: [
+          { n: 1, path: "shots/home.png", mimeType: "image/png", bytes: 8, width: 4, height: 2 },
+          { n: 2, path: "/other/root/menu.jpg", mimeType: "image/jpeg", bytes: 8 },
+        ],
+        durationMs: 5,
+      }),
+    },
+    {
+      type: "image" as const,
+      source: { type: "base64" as const, media_type: "image/png" as const, data: "iVBORw0KGgo=" },
+    },
+  ];
+
+  it.effect.each([
+    ["mcp__t3-code__execute_script", ["shots/home.png", "/other/root/menu.jpg"]],
+    ["mcp__other__execute_script", []],
+  ] as const)("previews the images a %s call viewed", ([toolName, expected]) =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Look at the screenshots");
+      const id = "script-call";
+      yield* h.claude.emitAndWait(
+        F.assistantToolUse({ id, name: toolName, input: { code: "tools.view()" } }),
+      );
+      yield* h.claude.emitAndWait(
+        F.toolResult({ toolUseId: id, isError: false, content: viewedImagesResult }),
+      );
+      yield* h.finishTurn("Looked");
+
+      const items = h.harness
+        .eventsOf("turn_item.updated")
+        .flatMap((e) => (e.turnItem.type === "dynamic_tool" ? [e.turnItem] : []));
+      const script = items.findLast((i) => i.nativeItemRef?.nativeId === id);
+      const views = items.filter((i) => i.viewedImagePath !== undefined);
+      assert.equal(script?.status, "completed");
+      assert.deepEqual(
+        views.map((i) => i.viewedImagePath),
+        [...expected],
+      );
+      assert.equal(new Set([script?.id, ...views.map((i) => i.id)]).size, 1 + expected.length);
+      for (const view of views) {
+        assert.equal(view.status, "completed");
+        assert.equal(view.runId, script?.runId);
+      }
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("previews the images a subagent's script viewed in the subagent's thread", () =>
+    Effect.gen(function* () {
+      const TOOL_USE_ID = "toolu-viewer";
+      const id = "subagent-script";
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Have an agent look at the screenshots");
+      yield* h.claude.emitAll([
+        F.taskStarted({
+          taskId: "task-viewer",
+          toolUseId: TOOL_USE_ID,
+          description: "Look at the screenshots",
+          taskType: "local_agent",
+        }),
+        F.assistantToolUse(
+          { id, name: "mcp__t3-code__execute_script", input: { code: "tools.view()" } },
+          { parentToolUseId: TOOL_USE_ID },
+        ),
+        F.toolResult(
+          { toolUseId: id, isError: false, content: viewedImagesResult },
+          { parentToolUseId: TOOL_USE_ID },
+        ),
+      ]);
+      yield* h.finishTurn("Looked");
+
+      const items = h.harness
+        .eventsOf("turn_item.updated")
+        .flatMap((e) => (e.turnItem.type === "dynamic_tool" ? [e.turnItem] : []));
+      const script = items.findLast((i) => i.nativeItemRef?.nativeId === id);
+      const views = items.filter((i) => i.viewedImagePath !== undefined);
+      assert.lengthOf(views, 2);
+      assert.isNull(script?.runId);
+      for (const view of views) assert.equal(view.threadId, script?.threadId);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #56543 Claude's PowerShell tool is a shell command like Bash
   it.effect.each(["Bash", "PowerShell"])("records a Claude %s call as a command", (toolName) =>
     Effect.gen(function* () {

@@ -20,6 +20,7 @@ import {
   CLAUDE_CODE_MODE_DISALLOWED_TOOLS,
   CLAUDE_CODE_MODE_INSTRUCTIONS,
   CLAUDE_CODE_MODE_TOOL,
+  codeModeViewedImages,
 } from "./claudeCodeMode.ts";
 import { makeCodeModeReadGuard } from "./claudeCodeModeReadGuard.ts";
 import {
@@ -11597,6 +11598,35 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             }),
           );
           input.registry.delete(toolCall.nativeItemId);
+          if (
+            toolCall.toolName !== CLAUDE_CODE_MODE_TOOL ||
+            isClaudeToolResultError(input.toolResult)
+          ) {
+            return;
+          }
+          // A script is one row, so each picture it viewed gets the row Claude's own Read makes.
+          for (const image of codeModeViewedImages(claudeNativeToolOutputValue(input.output))) {
+            yield* emitToolCallArtifacts(
+              buildToolCallArtifacts({
+                context: input.context,
+                nativeItemId: `${toolCall.nativeItemId}:view:${image.n}`,
+                toolName: "Read",
+                classification: classifyClaudeNativeTool("Read"),
+                toolInput: claudeNativeToolInputFromUnknown({ file_path: image.path }),
+                threadId: toolCall.threadId,
+                runId: toolCall.runId,
+                rootNodeId: toolCall.rootNodeId,
+                parentNodeId: toolCall.parentNodeId,
+                // A placeholder: the event sink puts a new row at the end of its run.
+                ordinal: toolCall.ordinal,
+                output: NO_CLAUDE_NATIVE_TOOL_OUTPUT,
+                status: "completed",
+                startedAt: input.completedAt,
+                updatedAt: input.completedAt,
+                presentation: undefined,
+              }),
+            );
+          }
         });
 
         // Claude runs a subagent inside its parent's session, so this record has no session or native
