@@ -32,6 +32,8 @@ import {
   assertClaudeCloudSimpleOutput,
   assertClaudeCloudTurnInterruptOutput,
 } from "./claude_cloud_simple/output.ts";
+import { claudeCompactBetweenTurnsInput } from "./claude_compact_between_turns/input.ts";
+import { assertClaudeCompactBetweenTurnsOutput } from "./claude_compact_between_turns/output.ts";
 import { claudeIdleResumeInput } from "./claude_idle_resume/input.ts";
 import { assertClaudeIdleResumeOutput } from "./claude_idle_resume/output.ts";
 import { claudeAutoModeInput } from "./claude_auto_mode/input.ts";
@@ -401,6 +403,21 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         ),
         modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertClaudeCompactAfterPeerTurnOutput,
+      },
+    ],
+  },
+  {
+    name: "claude_compact_between_turns",
+    buildInput: claudeCompactBetweenTurnsInput,
+    providers: [
+      {
+        driver: ProviderDriverKind.make("claudeAgent"),
+        transcriptFile: new URL(
+          "./claude_compact_between_turns/claude_transcript.ndjson",
+          import.meta.url,
+        ),
+        modelSelection: CLAUDE_MODEL_SELECTION,
+        assertOutput: assertClaudeCompactBetweenTurnsOutput,
       },
     ],
   },
