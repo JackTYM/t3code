@@ -4,8 +4,6 @@ import * as NodeModule from "node:module";
 import * as NodeSea from "node:sea";
 import * as NodeURL from "node:url";
 
-import { isEntrypoint } from "./entrypoint.ts";
-
 // Without a pending timer the Windows packaged server stays silent after its migrations and never
 // listens (found merging upstream on 2026-11-30); an unreferenced tick keeps the loop turning.
 // oxlint-disable-next-line t3code/no-global-process-runtime -- runs before any Effect runtime exists
@@ -53,13 +51,7 @@ async function loadCliMain(): Promise<typeof import("./binMain.ts")> {
 
 function ignoreOutputError(): void {}
 
-if (
-  isEntrypoint({
-    moduleUrl: import.meta.url,
-    entryPath: process.argv[1],
-    runtimeMain: import.meta.main,
-  })
-) {
+if (import.meta.main) {
   // oxlint-disable-next-line t3code/no-global-process-runtime -- The bootstrap runs before the CLI runtime.
   if (process.platform === "linux") {
     // Write /proc/self/comm instead of setting process.title so /proc/self/cmdline and
