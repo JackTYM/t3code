@@ -23,7 +23,8 @@ import {
 } from "./ParkedRuns.ts";
 
 const threadId = ThreadId.make("thread:parked");
-const identity = { threadId, sessionId: "session-1", codeDigest: "digest-1" };
+const echo = { sessionId: "session-1", codeDigest: "digest-1" };
+const identity = { threadId, ...echo, echo };
 
 /**
  * A sessionless client, as McpClientInput treats it: a question is answered when the call brings
@@ -228,14 +229,15 @@ describe("ParkedRuns", () => {
 
     it.effect.each([
       ["another thread", { threadId: ThreadId.make("thread:other") }],
-      ["another provider session", { sessionId: "session-2" }],
-      ["other code", { codeDigest: "digest-2" }],
+      ["another provider session", { echo: { ...echo, sessionId: "session-2" } }],
+      ["other code", { echo: { ...echo, codeDigest: "digest-2" } }],
+      ["a call that only names the token", { echo: undefined }],
     ] as const)("%s is lost, and the run keeps waiting", ([, overrides]) =>
       withHost((host) =>
         Effect.gen(function* () {
           const token = yield* parkedRun(host);
           const error = yield* Effect.flip(
-            host.continue({ ...identity, ...overrides, token, approver: answer }),
+            host.continue({ threadId, echo, ...overrides, token, approver: answer }),
           );
           expect(error).toBeInstanceOf(ScriptRunLostError);
           const done = yield* host.continue({ ...identity, token, approver: answer });
@@ -406,6 +408,129 @@ describe("ParkedRuns", () => {
         }),
       ),
   );
+
+  describe("handing a run off", () => {
+    const callId = "toolu-1";
+    /** A run its request waits on, which ends (or first asks) once `gate` opens. */
+    const running = Effect.fnUntraced(function* (host: Host, question?: string) {
+      const gate = yield* Deferred.make<void>();
+      const started = yield* Deferred.make<string>();
+      const ended = yield* Deferred.make<void>();
+      const reported = yield* Queue.unbounded<string>();
+      const call = yield* host
+        .start({
+          ...identity,
+          callId,
+          approver: request().approver,
+          body: (run) =>
+            Effect.gen(function* () {
+              yield* Deferred.succeed(started, run.token);
+              yield* Deferred.await(gate);
+              if (question === undefined) return "finished";
+              return yield* run.approver.ask({ state: question, message: question });
+            }).pipe(Effect.ensuring(Deferred.succeed(ended, undefined))),
+          onDefect: () => "defect",
+          onUncollected: (token) => Queue.offer(reported, token),
+        })
+        .pipe(Effect.forkChild);
+      const token = yield* Deferred.await(started);
+      return { gate, ended, reported, call, token };
+    });
+    const collect = (host: Host, token: string, approver = request().approver, id?: string) =>
+      host.continue({ threadId, token, approver, callId: id });
+
+    it.effect("ends only the named call, and a later call collects the result", () =>
+      withHost((host) =>
+        Effect.gen(function* () {
+          const run = yield* running(host);
+          expect(yield* host.handOff(threadId, "toolu-other")).toBe(false);
+          expect(yield* host.handOff(ThreadId.make("thread:other"), callId)).toBe(false);
+          expect(yield* host.handOff(threadId, callId)).toBe(true);
+          expect(yield* Fiber.join(run.call)).toEqual<Reply>({
+            _tag: "HandedOff",
+            token: run.token,
+          });
+          expect(yield* host.uncollected(run.token)).toBeUndefined();
+
+          // The call that waits for it can be handed off in turn.
+          const second = yield* collect(host, run.token, undefined, "toolu-2").pipe(
+            Effect.forkChild({ startImmediately: true }),
+          );
+          expect(yield* host.handOff(threadId, "toolu-2")).toBe(true);
+          expect((yield* Fiber.join(second))._tag).toBe("HandedOff");
+
+          yield* Deferred.succeed(run.gate, undefined);
+          expect(yield* Queue.take(run.reported)).toBe(run.token);
+          expect(yield* host.uncollected(run.token)).toEqual({ state: "finished", asks: 0 });
+          expect(yield* collect(host, run.token)).toEqual<Reply>({
+            _tag: "Finished",
+            value: "finished",
+          });
+          expect(yield* host.uncollected(run.token)).toBeUndefined();
+        }),
+      ),
+    );
+
+    it.effect("a question asked after the hand-off waits for the call that collects the run", () =>
+      withHost((host) =>
+        Effect.gen(function* () {
+          const run = yield* running(host, "s1");
+          yield* host.handOff(threadId, callId);
+          yield* Fiber.join(run.call);
+          yield* Deferred.succeed(run.gate, undefined);
+          expect(yield* Queue.take(run.reported)).toBe(run.token);
+          expect(yield* host.uncollected(run.token)).toEqual({ state: "asking", asks: 1 });
+          const answer = request({ state: "s1", answer: "accepted" }).approver;
+          expect(yield* collect(host, run.token, answer)).toEqual<Reply>({
+            _tag: "Finished",
+            value: "accepted",
+          });
+        }),
+      ),
+    );
+
+    it.effect("keeps a call that is showing the person a question", () =>
+      withHost((host) =>
+        Effect.gen(function* () {
+          const shown = yield* Deferred.make<void>();
+          const answer = yield* Deferred.make<Approval>();
+          const call = yield* host
+            .start({
+              ...identity,
+              callId,
+              approver: {
+                ask: () =>
+                  Deferred.succeed(shown, undefined).pipe(Effect.andThen(Deferred.await(answer))),
+              },
+              body: asking(["s1"]),
+              onDefect: () => "defect",
+            })
+            .pipe(Effect.forkChild);
+          yield* Deferred.await(shown);
+          expect(yield* host.handOff(threadId, callId)).toBe(false);
+          yield* Deferred.succeed(answer, "accepted");
+          expect(yield* Fiber.join(call)).toEqual<Reply>({ _tag: "Finished", value: "accepted" });
+        }),
+      ),
+    );
+
+    it.effect.each([
+      ["stopping the run", (host: Host, token: string) => host.stop(threadId, token)],
+      ["stopping the turn", (host: Host) => host.releaseThread(threadId)],
+    ] as const)("%s ends it", ([, end]) =>
+      withHost((host) =>
+        Effect.gen(function* () {
+          const run = yield* running(host);
+          expect(yield* host.stop(threadId, run.token)).toBe(false);
+          yield* host.handOff(threadId, callId);
+          yield* Fiber.join(run.call);
+          yield* end(host, run.token);
+          yield* Deferred.await(run.ended);
+          expect(yield* Effect.flip(collect(host, run.token))).toBeInstanceOf(ScriptRunLostError);
+        }),
+      ),
+    );
+  });
 
   describe("limits", () => {
     it.effect("a run asks at most eight times, and the ninth question is never put to anyone", () =>

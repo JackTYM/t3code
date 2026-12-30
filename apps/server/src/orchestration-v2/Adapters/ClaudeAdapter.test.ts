@@ -5382,6 +5382,35 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  // Claude Code cannot move an MCP call to the background, so T3 ends the script's call itself.
+  it.effect("ends a running script's call early for the user's steer, not for a notice", () =>
+    Effect.gen(function* () {
+      const moves: Array<string> = [];
+      const handedOff: Array<string> = [];
+      const h = yield* makeClaudeHarness({
+        query: { onBackgroundTasks: (id) => Effect.sync(() => (moves.push(id), true)) },
+      });
+      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      yield* sessions.onToolHandOff((threadId, callId) =>
+        Effect.sync(() => (handedOff.push(`${threadId} ${callId}`), true)),
+      );
+      const turn = yield* h.startTurn("Run the slow script.");
+      yield* h.claude.emitAndWait(
+        F.assistantToolUse(
+          { id: "toolu-script", name: "mcp__t3-code__execute_script", input: { code: "return 1" } },
+          { userMessageUuids: [h.claude.promptUuid(0)] },
+        ),
+      );
+      yield* h.steerTurn(turn, "The docs build is green.", { creationSource: "server" });
+      yield* TestClock.adjust("10 seconds");
+      assert.deepEqual(handedOff, []);
+      yield* h.steerTurn(turn, "Authenticated AWS", { creationSource: "web" });
+      yield* TestClock.adjust(0);
+      assert.deepEqual(handedOff, [`${h.threadId} toolu-script`]);
+      assert.deepEqual(moves, []);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   // regression: #60307 Claude Code starts the next call of a batch as soon as one moves to the background
   it.effect("keeps a foreground command in place while later calls in its batch wait on it", () =>
     Effect.gen(function* () {

@@ -39,7 +39,7 @@ Add a second Claude instance with **Add provider** in **Settings → Providers**
 
 ## Steering, usage limits, and tasks
 
-- **Steering**: When you steer, T3 immediately asks Claude to move eligible shell commands and subagents to the background. Claude can then read your message while the work continues. The thread keeps waiting for the moved work. Other tools may need to finish first. If Claude exits or drops the message, T3 queues it for the next turn.
+- **Steering**: When you steer, T3 immediately asks Claude to move eligible shell commands and subagents to the background. Claude can then read your message while the work continues. The thread keeps waiting for the moved work. A [Code Mode](#code-mode-experimental) script keeps running too, and Claude picks up its result afterwards. Other tools may need to finish first. If Claude exits or drops the message, T3 queues it for the next turn.
 - **Usage limits**: Mid-turn limit hits display the window and reset time; Claude holds the turn until reset, or you can stop and resume later.
 - **Task lists**: Add `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in the instance's **Environment variables** to show Claude's task list progress in web and desktop threads.
 - **Auto mode**: Uses Claude Code's native auto mode (disabled if `disableAutoMode` is set in Claude's managed, user, or project settings). See [Permission modes](./permission-modes.md).
@@ -62,6 +62,7 @@ Turn it on with **Settings → Labs → Code Mode**. It applies when the agent s
 - **Your MCP servers work inside scripts.** Tools from the servers you have connected, including claude.ai connectors, appear to the script as `tools.<server>.<tool>`. Tools a server marks read-only run without asking; every other tool asks per call, and Plan mode refuses them. Images in a tool's result are not passed to the script. A server that needs sign-in or failed to connect is skipped; reconnect it from the thread's MCP list.
 - **Pictures and PDFs.** A script looks at an image with `tools.view` (png, jpeg, gif, or webp, up to 5 MiB, 3 per script). A picture outside the project, such as a screenshot in a temporary folder, asks first unless the thread has Full access. PDFs still open with Claude's Read tool, limited to PDFs inside the project.
 - **File changes.** Each file a script writes or edits appears as its own "Changed" row after the **Run a script** row, with its diff. Files changed by a command do not get a row.
+- **Steering.** You can steer while a script runs. Claude reads your message right away and the script carries on. If Claude's turn ends before the script does, the thread wakes when the script finishes. **Stop** ends the script while Claude is still working. A script that is waiting for your approval keeps waiting until you answer.
 - **Background tasks.** If a background task is running when you switch the setting, it applies once that task ends.
 
 ## Claude Cloud (Early Access)

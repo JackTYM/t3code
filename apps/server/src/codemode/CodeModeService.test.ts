@@ -4,7 +4,8 @@ import { Namespace, Tool, toolError } from "@opencode/codemode";
 import { describe, expect, it } from "@effect/vitest";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -12,6 +13,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Ref from "effect/Ref";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -89,6 +91,8 @@ const makeServices = Effect.fnUntraced(function* (options: {
   readonly extraRoots?: ReadonlyArray<string>;
   readonly gone?: boolean;
   readonly mcp?: McpScriptSurface;
+  readonly threads?: Partial<ThreadManagementService.ThreadManagementService["Service"]>;
+  readonly activeRunId?: Ref.Ref<RunId | null>;
 }) {
   const fileSystem = yield* FileSystem.FileSystem;
   const root =
@@ -99,10 +103,16 @@ const makeServices = Effect.fnUntraced(function* (options: {
     root: yield* fileSystem.realPath(root),
     layer: Layer.mergeAll(
       Layer.mock(ThreadManagementService.ThreadManagementService)({
+        ...options.threads,
         getThreadShell: () =>
           options.gone === true
             ? Effect.succeed(null)
-            : Ref.get(options.modes).pipe(Effect.map(shellOf)),
+            : Effect.gen(function* () {
+                const shell = shellOf(yield* Ref.get(options.modes));
+                return options.activeRunId === undefined
+                  ? shell
+                  : { ...shell, activeRunId: yield* Ref.get(options.activeRunId) };
+              }),
       }),
       Layer.mock(ProjectService.ProjectService)({
         getById: () => Effect.succeedSome({ workspaceRoot: root } as never),
@@ -130,6 +140,8 @@ const harness = Effect.fnUntraced(function* (
     readonly mcp?: McpScriptSurface;
     readonly extraRoots?: ReadonlyArray<string>;
     readonly gone?: boolean;
+    readonly threads?: Partial<ThreadManagementService.ThreadManagementService["Service"]>;
+    readonly activeRunId?: Ref.Ref<RunId | null>;
   } = {},
 ) {
   const ran: Array<string> = [];
@@ -140,6 +152,8 @@ const harness = Effect.fnUntraced(function* (
     ...(options.extraRoots === undefined ? {} : { extraRoots: options.extraRoots }),
     ...(options.gone === undefined ? {} : { gone: options.gone }),
     ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
+    ...(options.threads === undefined ? {} : { threads: options.threads }),
+    ...(options.activeRunId === undefined ? {} : { activeRunId: options.activeRunId }),
   });
   const service = yield* CodeModeService.make({
     ...(options.limits === undefined ? {} : { limits: options.limits }),
@@ -165,6 +179,103 @@ const harness = Effect.fnUntraced(function* (
 const layer = NodeServices.layer;
 
 describe("CodeModeService", () => {
+  describe("a script handed off for a steer", () => {
+    const callId = "toolu-slow";
+    const stillRunning = Schema.decodeUnknownSync(
+      Schema.Struct({ stillRunning: Schema.Literal(true), resume: Schema.String }),
+    );
+    /** A script waiting in `bash`, handed off while the agent's turn runs. */
+    const handedOff = Effect.fnUntraced(function* () {
+      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const runId = RunId.make("run:turn");
+      const activeRunId = yield* Ref.make<RunId | null>(runId);
+      const turnEnded = yield* Deferred.make<void>();
+      const sent = yield* Queue.unbounded<string>();
+      const inBash = yield* Deferred.make<void>();
+      const gate = yield* Deferred.make<void>();
+      const { service } = yield* harness({
+        activeRunId,
+        threads: {
+          waitForThread: () => Deferred.await(turnEnded).pipe(Effect.as({} as never)),
+          dispatch: (command) =>
+            Queue.offer(sent, command.type === "message.dispatch" ? command.text : "").pipe(
+              Effect.as({ sequence: 1 } as never),
+            ),
+        },
+        tools: (ran) =>
+          makeFakeTools(ran, {
+            bash: Tool.make({
+              description: "Run a command",
+              input: Schema.Struct({ command: Schema.String }),
+              output: Schema.Struct({ stdout: Schema.String }),
+              execute: () =>
+                Deferred.succeed(inBash, undefined).pipe(
+                  Effect.andThen(Deferred.await(gate)),
+                  Effect.as({ stdout: "built" }),
+                ),
+            }),
+          }),
+      });
+      const call = yield* service
+        .run({
+          threadId,
+          callId,
+          code: `return (await tools.bash({ command: "build" })).stdout`,
+          approver: acceptAll,
+        })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(inBash);
+      expect(yield* sessions.handOffTool(threadId, callId)).toBe(true);
+      const token = stillRunning((yield* Fiber.join(call)).result.value).resume;
+      const resume = (stop = false) =>
+        service
+          .run({ threadId, resume: { token, stop }, approver: acceptAll })
+          .pipe(Effect.map((output) => output.result));
+      const endTurn = Ref.set(activeRunId, null).pipe(
+        Effect.andThen(Deferred.succeed(turnEnded, undefined)),
+        Effect.andThen(TestClock.adjust("1 second")),
+      );
+      return { gate, token, resume, sent, endTurn };
+    });
+    const layerHandOff = Layer.mergeAll(NodeServices.layer, McpProviderSessions.layer);
+
+    it.effect("gives the agent the result when it asks for it, and sends no message", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const script = yield* handedOff();
+          yield* Deferred.succeed(script.gate, undefined);
+          expect(yield* script.resume()).toMatchObject({ ok: true, value: "built" });
+          yield* script.endTurn;
+          expect(yield* Queue.size(script.sent)).toBe(0);
+          expect(yield* script.resume()).toMatchObject({ ok: false });
+        }),
+      ).pipe(Effect.provide(layerHandOff)),
+    );
+
+    it.effect("tells an agent whose turn ended before the script did", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const script = yield* handedOff();
+          yield* script.endTurn;
+          expect(yield* Queue.size(script.sent)).toBe(0);
+          yield* Deferred.succeed(script.gate, undefined);
+          expect(yield* Queue.take(script.sent)).toContain(script.token);
+          expect(yield* script.resume()).toMatchObject({ ok: true, value: "built" });
+        }),
+      ).pipe(Effect.provide(layerHandOff)),
+    );
+
+    it.effect("lets the agent stop it", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const script = yield* handedOff();
+          expect(yield* script.resume(true)).toMatchObject({ ok: false });
+          expect(yield* script.resume()).toMatchObject({ ok: false });
+        }),
+      ).pipe(Effect.provide(layerHandOff)),
+    );
+  });
+
   it.effect("returns the script's value and the calls it made", () =>
     Effect.scoped(
       Effect.gen(function* () {

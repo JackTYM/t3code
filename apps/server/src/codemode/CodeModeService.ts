@@ -1,11 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off - heap statistics have no Effect equivalent.
 import * as NodeV8 from "node:v8";
 
 import { CodeMode } from "@opencode/codemode";
 import type { CodeModeCall, CodeModeScriptResult } from "@t3tools/contracts/codeMode";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, MessageId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -51,11 +51,12 @@ import { pointAtSource } from "./syntaxHint.ts";
 /** How the bridge asks a person. The run host builds it over the request's approver; tests pass a fake. */
 export type CodeModeApprover = Asker<RunAnswer>;
 
-export interface CodeModeRunInput {
+interface CodeModeRequest {
   readonly threadId: ThreadId;
   /** The caller's provider session; a run belongs to the session it started in. */
   readonly sessionId?: string;
-  readonly code: string;
+  /** The provider's id of the tool call, so a steer can end this call and leave its script running. */
+  readonly callId?: string | undefined;
   /** From the request's `requestState`: continues the parked run of that token instead of starting one. */
   readonly continuation?: { readonly token: string };
   /**
@@ -64,6 +65,16 @@ export interface CodeModeRunInput {
    */
   readonly approver: Asker<Approval>;
 }
+
+/** Runs `code`, or picks up the script an earlier call left running. */
+export type CodeModeRunInput = CodeModeRequest &
+  (
+    | { readonly code: string; readonly resume?: undefined }
+    | {
+        readonly code?: undefined;
+        readonly resume: { readonly token: string; readonly stop: boolean };
+      }
+  );
 
 /** The script's result, and the pictures it viewed: those travel as image blocks beside the JSON. */
 export interface CodeModeRunOutput {
@@ -109,6 +120,22 @@ const unavailable = (reason: string) => new CodeModeUnavailableError({ reason })
 
 const LOST_RUN_MESSAGE =
   "This script was waiting for your approval and cannot continue: the server restarted, the wait ended, or it was already answered. Calls it made before that point already ran; check their effects before running it again.";
+
+const LOST_HANDOFF_MESSAGE =
+  "This script run is not available: its result was already returned, it was stopped, or the server restarted. Calls it made already ran; check their effects before running it again.";
+
+const HANDED_OFF_NOTE =
+  "The user sent a message, so this call returned early. The script is still running and has no result yet. Deal with the message first. Then call this tool with only `resume` set to this id to wait for the result; add `stop: true` to end the script instead. Do not start the same script again.";
+
+const handedOff = (token: string): CodeModeRunOutput => ({
+  result: {
+    ok: true,
+    value: { stillRunning: true, resume: token, note: HANDED_OFF_NOTE },
+    calls: [],
+    durationMs: 0,
+  },
+  media: [],
+});
 
 /** A script that did not run (or no longer runs) to an end, told to the model as a result. */
 const failed = (message: string): CodeModeRunOutput => ({
@@ -209,7 +236,67 @@ export const make = Effect.fn("CodeModeService.make")(function* (
   // Stopping a turn removes the card a parked script waits on; without this it would hold its slot
   // until the wait limit.
   const sessions = yield* Effect.serviceOption(McpProviderSessions.McpProviderSessions);
-  if (Option.isSome(sessions)) yield* sessions.value.onTurnStopped(host.releaseThread);
+  if (Option.isSome(sessions)) {
+    yield* sessions.value.onTurnStopped(host.releaseThread);
+    yield* sessions.value.onToolHandOff(host.handOff);
+  }
+  const scope = yield* Effect.scope;
+
+  // The agent usually collects a handed-off script itself. If its turn ends first, nothing would
+  // wake it, so it is told once the thread is idle. A message during the turn would be a steer.
+  const tellWhenIdle = Effect.fn("CodeModeService.tellWhenIdle")(function* (
+    threadId: ThreadId,
+    token: string,
+  ) {
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    while (true) {
+      const shell = yield* threads.getThreadShell(threadId);
+      const waiting = yield* host.uncollected(token);
+      if (waiting === undefined || shell === null) return;
+      if (shell.deletedAt !== null || shell.archivedAt !== null) return;
+      if (shell.activeRunId !== null) {
+        yield* threads.waitForThread({
+          projectId: shell.projectId,
+          threadId,
+          runId: shell.activeRunId,
+          timeoutMs: limits.scriptTimeoutMs,
+        });
+        // The wait also returns while a run stays active on a question to the person.
+        yield* Effect.sleep("1 second");
+        continue;
+      }
+      const key = `${token}:${waiting.state}:${waiting.asks}`;
+      const finished = waiting.state === "finished";
+      yield* threads.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`server:code-mode-script:${key}`),
+        threadId,
+        messageId: MessageId.make(`message:code-mode-script:${key}`),
+        text: `The script you left running ${finished ? "ended" : "needs the user's approval to go on"}. Call execute_script with only resume "${token}" to ${finished ? "read its result" : "ask for it"}.`,
+        notification: {
+          source: { kind: "background_task" },
+          outcome: finished ? "completed" : "unknown",
+          summary: finished ? "Script finished" : "Script needs approval",
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      });
+      return;
+    }
+  });
+  const onUncollected = (threadId: ThreadId, token: string) =>
+    tellWhenIdle(threadId, token).pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterrupts(cause)
+          ? Effect.interrupt
+          : Effect.logWarning("code-mode.script-notice", { threadId, cause: Cause.pretty(cause) }),
+      ),
+      Effect.provideContext(context),
+      Effect.forkIn(scope),
+      Effect.asVoid,
+    );
 
   // The cwd first (relative paths resolve against it), then the task-folder worktrees. Real paths,
   // because containment compares against what the filesystem resolves.
@@ -414,45 +501,52 @@ export const make = Effect.fn("CodeModeService.make")(function* (
 
   const run = Effect.fn("CodeModeService.run")(function* (input: CodeModeRunInput) {
     const sessionId = input.sessionId ?? "";
-    const codeDigest = codeDigestOf(input.code);
-    const reply: RunReply<CodeModeRunOutput> =
-      input.continuation === undefined
-        ? yield* workspace(input.threadId).pipe(
-            Effect.flatMap(({ roots, shell }) =>
-              host
-                .start({
-                  threadId: input.threadId,
-                  sessionId,
-                  codeDigest,
-                  approver: input.approver,
-                  body: (parked) =>
-                    execute(
-                      { threadId: input.threadId, code: input.code, roots, shell },
-                      parked,
-                    ).pipe(Effect.provideContext(context)),
-                  onDefect: () => failed("The script runner stopped unexpectedly."),
-                })
-                .pipe(Effect.mapError((error) => unavailable(error.reason))),
-            ),
-          )
-        : yield* host
-            .continue({
-              token: input.continuation.token,
-              threadId: input.threadId,
-              sessionId,
-              codeDigest,
-              approver: input.approver,
-            })
-            .pipe(
-              Effect.catchTags({
-                ScriptRunLostError: () =>
-                  Effect.succeed<RunReply<CodeModeRunOutput>>({
-                    _tag: "Finished",
-                    value: failed(LOST_RUN_MESSAGE),
-                  }),
+    const { callId, code, resume, threadId } = input;
+    if (
+      input.continuation === undefined &&
+      resume?.stop === true &&
+      (yield* host.stop(threadId, resume.token))
+    ) {
+      return failed("The script was stopped. Calls it made before that point already ran.");
+    }
+    const token = input.continuation?.token ?? resume?.token;
+    let reply: RunReply<CodeModeRunOutput>;
+    if (token === undefined && code !== undefined) {
+      const { roots, shell } = yield* workspace(threadId);
+      reply = yield* host
+        .start({
+          threadId,
+          sessionId,
+          codeDigest: codeDigestOf(code),
+          callId,
+          approver: input.approver,
+          body: (parked) =>
+            execute({ threadId, code, roots, shell }, parked).pipe(Effect.provideContext(context)),
+          onDefect: () => failed("The script runner stopped unexpectedly."),
+          onUncollected: (uncollected) => onUncollected(threadId, uncollected),
+        })
+        .pipe(Effect.mapError((error) => unavailable(error.reason)));
+    } else {
+      reply = yield* host
+        .continue({
+          token: token ?? "",
+          threadId,
+          callId,
+          approver: input.approver,
+          ...(code === undefined ? {} : { echo: { sessionId, codeDigest: codeDigestOf(code) } }),
+        })
+        .pipe(
+          Effect.catchTags({
+            ScriptRunLostError: () =>
+              Effect.succeed<RunReply<CodeModeRunOutput>>({
+                _tag: "Finished",
+                value: failed(code === undefined ? LOST_HANDOFF_MESSAGE : LOST_RUN_MESSAGE),
               }),
-            );
-    return reply._tag === "Asked" ? ASKED : reply.value;
+          }),
+        );
+    }
+    if (reply._tag === "Asked") return ASKED;
+    return reply._tag === "HandedOff" ? handedOff(reply.token) : reply.value;
   }, Effect.provideContext(context));
 
   return CodeModeService.of({ run });

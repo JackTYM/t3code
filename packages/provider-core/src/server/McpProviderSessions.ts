@@ -156,6 +156,13 @@ export class McpProviderSessions extends Context.Service<
       release: (threadId: ThreadId) => Effect.Effect<void>,
     ) => Effect.Effect<void>;
     readonly turnStopped: (threadId: ThreadId) => Effect.Effect<void>;
+    // A tool that can end its call early and carry on without it (a script) registers here. An
+    // adapter calls `handOffTool` with the provider's id of a call that a steer is waiting behind;
+    // false means no listener could let that call go.
+    readonly onToolHandOff: (
+      handOff: (threadId: ThreadId, callId: string) => Effect.Effect<boolean>,
+    ) => Effect.Effect<void>;
+    readonly handOffTool: (threadId: ThreadId, callId: string) => Effect.Effect<boolean>;
     readonly recordHtmlRender: (
       threadId: ThreadId,
       input: {
@@ -395,6 +402,9 @@ const make = Effect.gen(function* () {
   const turnStopListeners = yield* Ref.make<
     ReadonlyArray<(threadId: ThreadId) => Effect.Effect<void>>
   >([]);
+  const toolHandOffListeners = yield* Ref.make<
+    ReadonlyArray<(threadId: ThreadId, callId: string) => Effect.Effect<boolean>>
+  >([]);
   const approvalRequestsShownBy = yield* Ref.make<ReadonlySet<ProviderInstanceId>>(new Set());
   const toolResultImagesRecoveredBy = yield* Ref.make<ReadonlySet<ProviderInstanceId>>(new Set());
   const withoutThread = <A>(kept: ReadonlyMap<ThreadId, A>, threadId: ThreadId) => {
@@ -534,6 +544,15 @@ const make = Effect.gen(function* () {
     }),
     turnStopped: Effect.fn("McpProviderSessions.turnStopped")(function* (threadId) {
       for (const release of yield* Ref.get(turnStopListeners)) yield* release(threadId);
+    }),
+    onToolHandOff: Effect.fn("McpProviderSessions.onToolHandOff")(function (handOff) {
+      return Ref.update(toolHandOffListeners, (kept) => [...kept, handOff]);
+    }),
+    handOffTool: Effect.fn("McpProviderSessions.handOffTool")(function* (threadId, callId) {
+      for (const handOff of yield* Ref.get(toolHandOffListeners)) {
+        if (yield* handOff(threadId, callId)) return true;
+      }
+      return false;
     }),
     recordHtmlRender: Effect.fn("McpProviderSessions.recordHtmlRender")(
       function (threadId, input, reference) {

@@ -57,7 +57,7 @@ const invocation = (
   ...overrides,
 });
 
-const clientWith = (elicitation: boolean) => {
+const clientWith = (elicitation: boolean, requestMetadata?: Record<string, unknown>) => {
   const asked: Array<string> = [];
   const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
@@ -66,6 +66,7 @@ const clientWith = (elicitation: boolean) => {
         clientCapabilities: elicitation ? { elicitation: {} } : {},
         clientInfo: { name: "mcp-test", version: "1.0.0" },
         protocolVersion: "2025-06-18",
+        requestMetadata,
         initializePayload: {
           protocolVersion: "2025-06-18",
           capabilities: {},
@@ -149,7 +150,7 @@ describe("execute_script", () => {
   it.effect(
     "passes the calling thread and the script to the service and returns its result",
     () => {
-      const seen: Array<{ threadId: ThreadId; code: string }> = [];
+      const seen: Array<{ threadId: ThreadId; code: string | undefined }> = [];
       return Effect.gen(function* () {
         const result = yield* callScript(invocation(["code-mode"]), "return 42");
         expect(result.isError).toBe(false);
@@ -161,6 +162,48 @@ describe("execute_script", () => {
           layerFor((input) =>
             Effect.sync(() => {
               seen.push({ threadId: input.threadId, code: input.code });
+              return { result: scriptResult(7), media: [] };
+            }),
+          ),
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "takes a script or the id of a running one, and names the tool call it came with",
+    () => {
+      const seen: Array<Pick<CodeModeRunInput, "code" | "resume" | "callId">> = [];
+      return Effect.gen(function* () {
+        const server = yield* McpServer.McpServer;
+        const call = (args: Record<string, unknown>) =>
+          server
+            .callTool({ name: "execute_script", arguments: args })
+            .pipe(
+              Effect.provideService(
+                McpInvocationContext.McpInvocationContext,
+                invocation(["code-mode"]),
+              ),
+              clientWith(false, { "claudecode/toolUseId": "toolu-1" }).provide,
+            );
+        yield* call({ code: "return 1" });
+        yield* call({ resume: "run-1" });
+        yield* call({ resume: "run-1", stop: true });
+        expect(seen).toEqual([
+          { code: "return 1", resume: undefined, callId: "toolu-1" },
+          { code: undefined, resume: { token: "run-1", stop: false }, callId: "toolu-1" },
+          { code: undefined, resume: { token: "run-1", stop: true }, callId: "toolu-1" },
+        ]);
+        for (const args of [{}, { code: "return 1", resume: "run-1" }]) {
+          expect(failureOf(yield* call(args))).toMatchObject({ code: "invalid_request" });
+        }
+        expect(seen).toHaveLength(3);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerFor(({ code, resume, callId }) =>
+            Effect.sync(() => {
+              seen.push({ code, resume, callId });
               return { result: scriptResult(7), media: [] };
             }),
           ),

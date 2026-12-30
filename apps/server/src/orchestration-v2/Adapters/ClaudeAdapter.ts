@@ -12464,6 +12464,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             startedAt: DateTime.Utc,
             isForeground: () => boolean,
             onMoved: Effect.Effect<void>,
+            moveCall: ReturnType<typeof live.query.backgroundTasks> = live.query.backgroundTasks(
+              toolUseId,
+            ),
           ) {
             if (!isForeground()) return;
             // A later tool in the same message can still be streaming. Recheck at message_stop.
@@ -12496,7 +12499,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               }
               // Claude can list the moved command before it answers this request.
               context.movedForSteer.add(toolUseId);
-              const moved = yield* live.query.backgroundTasks(toolUseId);
+              const moved = yield* moveCall;
               if (!moved) context.movedForSteer.delete(toolUseId);
               if (moved && isForeground()) yield* onMoved;
               return moved;
@@ -12526,6 +12529,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           });
 
           for (const [toolUseId, call] of context.toolCalls) {
+            // Claude Code cannot move an MCP call to the background, so T3 ends the script's call
+            // early itself. Only for the user: a notice is not worth cutting the agent's wait short.
+            if (call.toolName === CLAUDE_CODE_MODE_TOOL) {
+              if (direct) {
+                yield* schedule(
+                  toolUseId,
+                  call.startedAt,
+                  () => context.toolCalls.has(toolUseId),
+                  Effect.void,
+                  mcpSessions.handOffTool(context.input.threadId, toolUseId),
+                );
+              }
+              continue;
+            }
             if (
               (call.toolName !== "Bash" &&
                 call.toolName !== "PowerShell" &&

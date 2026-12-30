@@ -20,9 +20,20 @@ const EXECUTE_SCRIPT_DESCRIPTION = renderExecuteScriptDescription({ catalog: HOS
 const ExecuteScriptTool = Tool.make(CODE_MODE_MCP_TOOL, {
   description: EXECUTE_SCRIPT_DESCRIPTION,
   parameters: Schema.Struct({
-    code: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000)).annotate({
-      description: "Script source in the supported JavaScript subset. `return` the data you need.",
-    }),
+    code: Schema.optional(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000)).annotate({
+        description:
+          "Script source in the supported JavaScript subset. `return` the data you need. Required unless `resume` is set.",
+      }),
+    ),
+    resume: Schema.optional(
+      Schema.String.annotate({
+        description: "Id of a script still running from an earlier call: waits for its result.",
+      }),
+    ),
+    stop: Schema.optional(
+      Schema.Boolean.annotate({ description: "With `resume`: ends that script instead." }),
+    ),
   }),
   success: CodeModeToolOutput,
   failure: OrchestratorMcpFailure,

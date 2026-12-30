@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - an unguessable run token has no Effect equivalent.
+// oxlint-disable effecttsgo/node-builtin-import -- an unguessable run token has no Effect equivalent.
 import * as NodeCrypto from "node:crypto";
 
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -24,6 +24,8 @@ const LIMITS = {
   // A card nobody answers (the turn was stopped, the person left) ends as unconfirmed, so the run
   // does not hold its slot and heap for good.
   parkedWaitMs: 1_800_000,
+  // A script handed off for a steer is collected once the agent has dealt with the message.
+  handedOffRetentionMs: 3_600_000,
 } as const;
 
 export interface Question {
@@ -40,6 +42,8 @@ export type RunAnswer = Approval | "limit";
 
 export type RunReply<A> =
   | { readonly _tag: "Asked" }
+  /** The request ended early and the run goes on; `token` collects it. */
+  | { readonly _tag: "HandedOff"; readonly token: string }
   | { readonly _tag: "Finished"; readonly value: A };
 
 /** Time spent waiting on a person, so the run's duration can leave it out. */
@@ -64,7 +68,17 @@ interface Identity {
   readonly codeDigest: string;
 }
 
+/** What a handed-off run that no request waits on needs collecting for. */
+export interface Uncollected {
+  readonly state: "asking" | "finished";
+  readonly asks: number;
+}
+
 interface StartInput<A> extends Identity {
+  /** The provider's id of the tool call this request carries, which `handOff` names. */
+  readonly callId?: string | undefined;
+  /** A handed-off run ended or asked while no request waits on it. Must not block. */
+  readonly onUncollected?: (token: string) => Effect.Effect<void>;
   /** Asks over this request. */
   readonly approver: Asker<Approval>;
   /** Runs in the host's scope, not in the request, so it outlives a call that ends with a question. */
@@ -78,8 +92,15 @@ interface StartInput<A> extends Identity {
   readonly onDefect: (cause: Cause.Cause<unknown>) => A;
 }
 
-interface ContinueInput extends Identity {
+interface ContinueInput {
+  readonly threadId: ThreadId;
   readonly token: string;
+  readonly callId?: string | undefined;
+  /**
+   * What the client echoes with an answer. Absent when the agent collects a handed-off run by its
+   * token, which any later provider session of the thread may do.
+   */
+  readonly echo?: Omit<Identity, "threadId"> | undefined;
   /** This request's: it reads the answer the client brought and takes the next question. */
   readonly approver: Asker<Approval>;
 }
@@ -87,7 +108,15 @@ interface ContinueInput extends Identity {
 export interface RunHost<A> {
   readonly start: (input: StartInput<A>) => Effect.Effect<RunReply<A>, ScriptRunLimitError>;
   readonly continue: (input: ContinueInput) => Effect.Effect<RunReply<A>, ScriptRunLostError>;
-  /** Ends the thread's runs that wait for an answer no request will bring any more. */
+  /**
+   * Ends the request that carries the tool call `callId` and lets its run go on. False when there is
+   * no such request, or it is showing the person a question that would go with it.
+   */
+  readonly handOff: (threadId: ThreadId, callId: string) => Effect.Effect<boolean>;
+  /** Stops a handed-off run. False when it already ended or is not the thread's. */
+  readonly stop: (threadId: ThreadId, token: string) => Effect.Effect<boolean>;
+  readonly uncollected: (token: string) => Effect.Effect<Uncollected | undefined>;
+  /** Ends the thread's runs that no request waits on: parked on a question, or handed off. */
   readonly releaseThread: (threadId: ThreadId) => Effect.Effect<void>;
 }
 
@@ -104,6 +133,11 @@ interface Run<A> extends Identity {
   readonly attached: Ref.Ref<Asker<Approval> | undefined>;
   readonly waiting: Ref.Ref<Waiting | undefined>;
   readonly asks: Ref.Ref<number>;
+  readonly callId: Ref.Ref<string | undefined>;
+  /** The attached request is showing the person a question. */
+  readonly asking: Ref.Ref<boolean>;
+  readonly handedOff: Ref.Ref<boolean>;
+  readonly onUncollected: (token: string) => Effect.Effect<void>;
   readonly fiber: Ref.Ref<Fiber.Fiber<void> | undefined>;
   readonly finishedAt: Ref.Ref<number | undefined>;
   readonly parking: Parking;
@@ -112,9 +146,8 @@ interface Run<A> extends Identity {
 const lost = (reason: string) => new ScriptRunLostError({ reason });
 
 /**
- * Hosts runs that outlive the request that started them. A run that asks a person parks where it
- * stands under a random token, and the request that carried it ends with the question as its
- * answer. The client calls again with the token and the answer, and that request delivers it.
+ * Hosts runs that outlive their request: one that asks a person parks and its request ends with the
+ * question, and one handed off lets its request end without a result. A later call names the token.
  * Nothing is re-run, so an earlier effect cannot repeat and an answer reaches only the parked call.
  */
 // oxlint-disable-next-line t3code/prefer-effect-fn -- Effect.fn cannot carry the run's result type parameter.
@@ -137,7 +170,10 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
       const now = yield* Clock.currentTimeMillis;
       for (const run of (yield* Ref.get(registry)).values()) {
         const finishedAt = yield* Ref.get(run.finishedAt);
-        if (finishedAt !== undefined && now - finishedAt > LIMITS.finishedRetentionMs) {
+        const retention = (yield* Ref.get(run.handedOff))
+          ? LIMITS.handedOffRetentionMs
+          : LIMITS.finishedRetentionMs;
+        if (finishedAt !== undefined && now - finishedAt > retention) {
           yield* forget(run.token);
         }
       }
@@ -147,6 +183,12 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
       yield* forget(run.token);
       const fiber = yield* Ref.get(run.fiber);
       if (fiber !== undefined) yield* Fiber.interrupt(fiber);
+    });
+
+    const reportUncollected = Effect.fn("ParkedRuns.reportUncollected")(function* (run: Run<A>) {
+      if ((yield* Ref.get(run.handedOff)) && (yield* Ref.get(run.attached)) === undefined) {
+        yield* run.onUncollected(run.token);
+      }
     });
 
     // Parks the run's own fiber, which the question's answer or the run's end wakes.
@@ -167,6 +209,7 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
           n: yield* Ref.get(run.asks),
         });
         yield* Queue.offer(run.events, { _tag: "Asked" });
+        yield* reportUncollected(run);
         return yield* Deferred.await(reply).pipe(
           Effect.timeoutOrElse({
             duration: LIMITS.parkedWaitMs,
@@ -179,22 +222,29 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
     const parkingAsker = (run: Run<A>): Asker<RunAnswer> => ({
       ask: Effect.fn("ParkedRuns.ask")(function* (question) {
         const attached = yield* Ref.get(run.attached);
-        // Fails closed: a run asks only while a request waits on it.
-        if (attached === undefined) return "unavailable" as const;
+        // Fails closed: a run asks only while a request waits on it, or one will come to collect it.
+        const detached = attached === undefined;
+        if (detached && !(yield* Ref.get(run.handedOff))) return "unavailable" as const;
         if ((yield* Ref.get(run.asks)) >= LIMITS.maxAsksPerRun) return "limit" as const;
-        const answer = yield* attached.ask(question);
-        if (answer !== "asked") return answer;
+        if (!detached) {
+          yield* Ref.set(run.asking, true);
+          const answer = yield* attached
+            .ask(question)
+            .pipe(Effect.ensuring(Ref.set(run.asking, false)));
+          if (answer !== "asked") return answer;
+        }
         yield* Ref.update(run.asks, (n) => n + 1);
         return yield* park(run, question);
       }),
     });
 
-    // A parked run has handed its question over and waits for a request still to come; a request
-    // that goes while the run still runs (the turn was stopped) takes the run with it.
-    const abandonUnlessParked = (run: Run<A>) =>
-      Ref.get(run.waiting).pipe(
-        Effect.flatMap((waiting) => (waiting === undefined ? abandon(run) : Effect.void)),
-      );
+    // A parked run has handed its question over and waits for a request still to come, and a
+    // handed-off one has let its request go; a request that goes while the run still runs for it
+    // (the turn was stopped) takes the run with it.
+    const abandonUnlessParked = Effect.fnUntraced(function* (run: Run<A>) {
+      if ((yield* Ref.get(run.waiting)) !== undefined) return;
+      if ((yield* Ref.get(run.attached)) !== undefined) yield* abandon(run);
+    });
 
     const attachedTo = (run: Run<A>, work: Effect.Effect<RunReply<A>>) =>
       work.pipe(
@@ -210,6 +260,7 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
       // A question nobody collected before the run ended is moot.
       yield* Queue.clear(run.events);
       yield* Queue.offer(run.events, { _tag: "Finished", value });
+      yield* reportUncollected(run);
     });
 
     const start = Effect.fn("ParkedRuns.start")(function* (input: StartInput<A>) {
@@ -258,6 +309,10 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
         attached: yield* Ref.make<Asker<Approval> | undefined>(input.approver),
         waiting: yield* Ref.make<Waiting | undefined>(undefined),
         asks: yield* Ref.make(0),
+        callId: yield* Ref.make(input.callId),
+        asking: yield* Ref.make(false),
+        handedOff: yield* Ref.make(false),
+        onUncollected: input.onUncollected ?? (() => Effect.void),
         fiber: yield* Ref.make<Fiber.Fiber<void> | undefined>(undefined),
         finishedAt: yield* Ref.make<number | undefined>(undefined),
         parking: { parkedMs: yield* Ref.make(0) },
@@ -308,8 +363,9 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
       if (
         run === undefined ||
         run.threadId !== input.threadId ||
-        run.sessionId !== input.sessionId ||
-        run.codeDigest !== input.codeDigest
+        (input.echo === undefined
+          ? !(yield* Ref.get(run.handedOff))
+          : run.sessionId !== input.echo.sessionId || run.codeDigest !== input.echo.codeDigest)
       ) {
         return yield* lost("This script run is not available.");
       }
@@ -317,17 +373,58 @@ export const makeRunHost = <A>(): Effect.Effect<RunHost<A>, never, Scope.Scope> 
         current === undefined ? ([true, input.approver] as const) : ([false, current] as const),
       );
       if (!claimed) return yield* lost("This script run is already being answered.");
+      yield* Ref.set(run.callId, input.callId);
       return yield* attachedTo(run, answerThenWait(run, input.approver));
     });
 
-    // The turn was stopped: its card is gone, so a run still parked on it can never be answered.
+    const handOff = Effect.fn("ParkedRuns.handOff")(function* (threadId: ThreadId, callId: string) {
+      for (const run of (yield* Ref.get(registry)).values()) {
+        if (run.threadId !== threadId || (yield* Ref.get(run.callId)) !== callId) continue;
+        if (
+          (yield* Ref.get(run.attached)) === undefined ||
+          (yield* Ref.get(run.waiting)) !== undefined ||
+          (yield* Ref.get(run.asking)) ||
+          !(yield* isUnfinished(run))
+        ) {
+          continue;
+        }
+        yield* Ref.set(run.handedOff, true);
+        yield* Ref.set(run.attached, undefined);
+        yield* Queue.offer(run.events, { _tag: "HandedOff", token: run.token });
+        return true;
+      }
+      return false;
+    }, Effect.uninterruptible);
+
+    const stop = Effect.fn("ParkedRuns.stop")(function* (threadId: ThreadId, token: string) {
+      const run = (yield* Ref.get(registry)).get(token);
+      if (run === undefined || run.threadId !== threadId) return false;
+      if (!(yield* Ref.get(run.handedOff)) || !(yield* isUnfinished(run))) return false;
+      yield* abandon(run);
+      return true;
+    });
+
+    const uncollected = Effect.fn("ParkedRuns.uncollected")(function* (token: string) {
+      const run = (yield* Ref.get(registry)).get(token);
+      if (run === undefined || !(yield* Ref.get(run.handedOff))) return undefined;
+      if ((yield* Ref.get(run.attached)) !== undefined) return undefined;
+      const asks = yield* Ref.get(run.asks);
+      if (!(yield* isUnfinished(run))) return { state: "finished", asks } as const;
+      return (yield* Ref.get(run.waiting)) === undefined
+        ? undefined
+        : ({ state: "asking", asks } as const);
+    });
+
+    // The turn was stopped: a parked run's card is gone, and a handed-off run was part of that work.
     // A run a request is attached to ends with that request.
     const releaseThread = Effect.fn("ParkedRuns.releaseThread")(function* (threadId: ThreadId) {
       for (const run of (yield* Ref.get(registry)).values()) {
         if (run.threadId !== threadId) continue;
-        if ((yield* Ref.get(run.waiting)) !== undefined) yield* abandon(run);
+        if ((yield* Ref.get(run.waiting)) !== undefined || (yield* Ref.get(run.handedOff))) {
+          yield* abandon(run);
+        }
       }
     });
 
-    return { start, continue: continueRun, releaseThread };
+    return { start, continue: continueRun, handOff, stop, uncollected, releaseThread };
   });
