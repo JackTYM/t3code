@@ -261,8 +261,6 @@ function beginDispatchingQueuedMessage(
   deliveryAttempts.set(queuedMessageId, attempt);
   // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
   setQueuedMessageStatus(queuedMessageId, "starting to send");
-  // An attempt in flight is sending, even while its retry count is kept.
-  setQueuedMessageRetrying(queuedMessageId, false);
   appAtomRegistry.set(dispatchingQueuedMessageIdsAtom, {
     ...appAtomRegistry.get(dispatchingQueuedMessageIdsAtom),
     [queuedMessageId]: true,
@@ -1942,6 +1940,10 @@ export function createThreadOutboxDelivery(): {
     }
     for (const messageId of launchedCreations.keys()) {
       if (!queuedMessageIds.has(messageId)) launchedCreations.delete(messageId);
+    }
+    // Removing a delivered message interrupts its fiber before the fiber can clear the retry.
+    for (const messageId of retries.keys()) {
+      if (!queuedMessageIds.has(messageId)) clearRetry(messageId);
     }
     for (const [messageId, release] of familyMounts) {
       if (!queuedMessageIds.has(messageId)) {

@@ -37,6 +37,7 @@ const rpcSession = (client: Partial<WsRpcProtocolClient>): RpcSession => ({
   initialConfig: Effect.never,
   subscribeServerConfig: () => Stream.never,
   ready: Effect.void,
+  socketOpened: Effect.void,
   probe: Effect.void,
   closed: Effect.never,
   inboundFrames: Effect.succeed(0),
