@@ -57,6 +57,7 @@ import { appAtomRegistry } from "./atom-registry";
 import { restoredNewTaskDraftKey } from "./new-task-draft-key";
 import {
   clearPendingThreadCreationOutcome,
+  launchingCreationIds,
   pendingThreadCreationOutcomesAtom,
   recordPendingThreadCreationOutcome,
 } from "./pending-thread-creation";
@@ -271,10 +272,14 @@ function beginDispatchingQueuedMessage(
 // An abandoned attempt can finish after its replacement began; it must not free the replacement's slot.
 function finishDispatchingQueuedMessage(
   queuedMessageId: MessageId,
-  attempt: DeliveryAttempt,
+  attempt?: DeliveryAttempt,
+  keepLocked = false,
 ): void {
-  if (deliveryAttempts.get(queuedMessageId) !== attempt) return;
+  if (attempt !== undefined && deliveryAttempts.get(queuedMessageId) !== attempt) return;
   deliveryAttempts.delete(queuedMessageId);
+  // An accepted message whose removal failed stays locked: editing it would send it twice.
+  if (keepLocked) return;
+  launchingCreationIds.delete(queuedMessageId);
   const { [queuedMessageId]: _finished, ...others } = appAtomRegistry.get(
     dispatchingQueuedMessageIdsAtom,
   );
@@ -1460,6 +1465,7 @@ export function createThreadOutboxDelivery(): {
     setQueuedMessageStatus(queuedMessage.messageId, "waiting for the server to accept the message");
     const launch = { revision: deliveryRevision, workspace };
     launchedCreations.set(persistedMessage.messageId, launch);
+    launchingCreationIds.add(persistedMessage.messageId);
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
       input: buildProjectThreadStartTurnInput(
@@ -1850,7 +1856,11 @@ export function createThreadOutboxDelivery(): {
             Effect.uninterruptible,
             Effect.onExit((exit) =>
               Effect.sync(() => {
-                finishDispatchingQueuedMessage(step.messageId, attempt);
+                finishDispatchingQueuedMessage(
+                  step.messageId,
+                  attempt,
+                  acknowledgedExistingThreadMessageIds.has(step.messageId),
+                );
                 Deferred.doneUnsafe(
                   attempt.settled,
                   Effect.succeed(Exit.isSuccess(exit) && exit.value),
@@ -1865,7 +1875,11 @@ export function createThreadOutboxDelivery(): {
           Effect.uninterruptible,
         );
         if (attempt.abandonedFor !== undefined) {
-          finishDispatchingQueuedMessage(step.messageId, attempt);
+          finishDispatchingQueuedMessage(
+            step.messageId,
+            attempt,
+            acknowledgedExistingThreadMessageIds.has(step.messageId),
+          );
         }
         if (sent) {
           clearRetry(step.messageId);
@@ -1936,7 +1950,9 @@ export function createThreadOutboxDelivery(): {
       if (!queuedMessageIds.has(messageId)) clearRetry(messageId);
     }
     for (const messageId of acknowledgedExistingThreadMessageIds) {
-      if (!queuedMessageIds.has(messageId)) acknowledgedExistingThreadMessageIds.delete(messageId);
+      if (queuedMessageIds.has(messageId)) continue;
+      acknowledgedExistingThreadMessageIds.delete(messageId);
+      finishDispatchingQueuedMessage(messageId);
     }
     for (const messageId of launchedCreations.keys()) {
       if (!queuedMessageIds.has(messageId)) launchedCreations.delete(messageId);

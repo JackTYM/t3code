@@ -92,6 +92,7 @@ export async function listTranscriptFiles(
     readonly fileName?: string;
     /** Skips files whose path contains none of these, before they are stat'd. */
     readonly pathIncludesAny?: readonly string[];
+    readonly signal?: AbortSignal;
   },
 ): Promise<{
   readonly files: readonly TranscriptFile[];
@@ -100,6 +101,7 @@ export async function listTranscriptFiles(
 }> {
   const fileName = options?.fileName;
   const pathIncludesAny = options?.pathIncludesAny;
+  const signal = options?.signal;
   let failedPaths = 0;
   let reading = 0;
   const waiting: Array<() => void> = [];
@@ -118,6 +120,7 @@ export async function listTranscriptFiles(
     else await new Promise<void>((resume) => waiting.push(resume));
     let entries;
     try {
+      if (signal?.aborted) return { files: [], links: [] };
       entries = await NodeFSP.readdir(dir, { withFileTypes: true });
     } catch {
       failedPaths += 1;
@@ -126,8 +129,11 @@ export async function listTranscriptFiles(
       // A waiting directory takes over this slot, so the count only drops when none waits.
       const next = waiting.shift();
       if (next === undefined) reading -= 1;
+      // Cancelled walkers skip I/O, so a direct handoff would drain the whole queue in microtasks.
+      else if (signal?.aborted) setImmediate(next);
       else next();
     }
+    signal?.throwIfAborted();
     const found = await Promise.all(
       entries.map(async (entry) => {
         const child = NodePath.join(dir, entry.name);
@@ -160,6 +166,7 @@ export async function listTranscriptFiles(
   const candidates: string[] = [];
   const pending = [...roots];
   for (let index = 0; index < pending.length; index += 1) {
+    signal?.throwIfAborted();
     const dir = pending[index]!;
     let realDir: string;
     try {
@@ -178,6 +185,7 @@ export async function listTranscriptFiles(
   const queue = candidates.entries();
   const statQueued = async (): Promise<void> => {
     for (const [index, path] of queue) {
+      if (signal?.aborted) return;
       try {
         const stats = await statFile(path);
         // Opening a FIFO or device for reading can block forever; stat still follows symlinks.
@@ -192,6 +200,7 @@ export async function listTranscriptFiles(
   await Promise.all(
     Array.from({ length: Math.min(STAT_CONCURRENCY, candidates.length) }, statQueued),
   );
+  signal?.throwIfAborted();
   return { files: found.filter((file) => file !== undefined), walked: candidates, failedPaths };
 }
 
