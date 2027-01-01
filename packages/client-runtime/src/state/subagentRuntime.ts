@@ -10,6 +10,7 @@ import {
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
 } from "@t3tools/contracts/orchestrationV2";
+import type { WorkflowAgentCounts } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { graphemeCutIndex } from "@t3tools/shared/String";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -105,7 +106,7 @@ export function isLiveSubagentTurnItem(item: OrchestrationV2TurnItem): boolean {
   return item.type === "subagent" && isOrchestrationV2WorkActive(item.status);
 }
 
-export type AgentOrderKeys = Pick<
+type AgentOrderKeys = Pick<
   RuntimeSubagent,
   "id" | "status" | "firstSeenAt" | "updatedAt" | "completedAt"
 >;
@@ -116,7 +117,7 @@ export type AgentOrderKeys = Pick<
  * not jump under the cursor. Idle sits below them, and settled agents sort by
  * when they ended, so the work that just finished is nearest the top.
  */
-export function compareAgentsNewestFirst(a: AgentOrderKeys, b: AgentOrderKeys): number {
+function compareAgentsNewestFirst(a: AgentOrderKeys, b: AgentOrderKeys): number {
   const tierA = agentOrderTier(a.status);
   const tierB = agentOrderTier(b.status);
   if (tierA !== tierB) {
@@ -135,8 +136,26 @@ function agentEndedAt(agent: AgentOrderKeys): string {
   return agent.completedAt ?? agent.updatedAt;
 }
 
+/** The workflows whose agent counts differ, so timelines rebuild only from where those launched. */
+export function changedWorkflowAgents(
+  previous: WorkflowAgentCounts | undefined,
+  next: WorkflowAgentCounts | undefined,
+): ReadonlySet<string> {
+  const changed = new Set<string>();
+  if (previous === next) return changed;
+  for (const [id, count] of next ?? []) {
+    const before = previous?.get(id);
+    if (before?.live !== count.live || before.total !== count.total) changed.add(id);
+  }
+  for (const id of previous?.keys() ?? []) if (!next?.has(id)) changed.add(id);
+  return changed;
+}
+
 /** Follow-ups queued to one linked-environment thread are separate items but one subagent. */
-export function countLiveSubagentTurnItems(items: Iterable<OrchestrationV2TurnItem>): number {
+export function countLiveSubagentTurnItems(
+  items: Iterable<OrchestrationV2TurnItem>,
+  workflowAgents?: WorkflowAgentCounts,
+): number {
   let count = 0;
   const remoteThreads = new Set<string>();
   for (const item of items) {
@@ -146,7 +165,7 @@ export function countLiveSubagentTurnItems(items: Iterable<OrchestrationV2TurnIt
       if (remoteThreads.has(key)) continue;
       remoteThreads.add(key);
     }
-    count += 1;
+    count += workflowAgents?.get(item.subagentId)?.live ?? 1;
   }
   return count;
 }
