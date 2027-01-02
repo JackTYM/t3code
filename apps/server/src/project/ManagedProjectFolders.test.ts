@@ -120,8 +120,8 @@ const withScratch = <A, E>(
     E,
     | ManagedProjectFolders.ManagedProjectFolders
     | ProjectService.ProjectService
-    | ServerSettings.ServerSettingsService
     | GitWorkflow.GitWorkflowService
+    | ServerSettings.ServerSettingsService
     | NodeServices.NodeServices
     | Scope.Scope
   >,
@@ -519,27 +519,6 @@ const TEST_IDENTITY = {
 const gitOutput = (cwd: string, args: ReadonlyArray<string>) =>
   git(cwd, args).pipe(Effect.map((result) => result.stdout.trim()));
 
-it.effect("puts new projects in the configured folder and ignores one that is not absolute", () =>
-  withScratch(({ baseDir }) =>
-    Effect.gen(function* () {
-      const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
-      const settings = yield* ServerSettings.ServerSettingsService;
-      const path = yield* Path.Path;
-      const fallback = path.resolve(baseDir, "projects");
-      const custom = path.join(baseDir, "elsewhere");
-
-      yield* settings.updateSettings({ newProjectsDirectory: custom });
-      assert.equal(yield* folders.namedProjectsRoot, custom);
-
-      yield* settings.updateSettings({ newProjectsDirectory: "relative/projects" });
-      assert.equal(yield* folders.namedProjectsRoot, fallback);
-
-      yield* settings.updateSettings({ newProjectsDirectory: "" });
-      assert.equal(yield* folders.namedProjectsRoot, fallback);
-    }),
-  ),
-);
-
 it.effect("starts a named project as a committed repository, and suffixes a taken name", () =>
   withScratch(({ baseDir }) =>
     withGitEnv(
@@ -550,7 +529,7 @@ it.effect("starts a named project as a committed repository, and suffixes a take
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = path.resolve(baseDir, "projects");
-        assert.equal(yield* folders.namedProjectsRoot, root);
+        assert.equal(folders.namedProjectsRoot, root);
         const attributes = path.join(baseDir, "crlf.gitattributes");
         const crlfConfig = path.join(baseDir, "crlf.gitconfig");
         yield* fileSystem.writeFileString(attributes, "* text=auto eol=crlf\n");
@@ -592,6 +571,36 @@ it.effect("starts a named project as a committed repository, and suffixes a take
         const third = yield* folders.createNamedProject({ name: "Pinball Stats" });
         assert.equal(third.workspaceRoot, path.join(root, "pinball-stats-3"));
         assert.isFalse(yield* fileSystem.exists(first.workspaceRoot));
+      }),
+    ),
+  ),
+);
+
+it.effect("starts named projects in the chosen projects folder only while it exists", () =>
+  withScratch(({ baseDir }) =>
+    withGitEnv(
+      TEST_IDENTITY,
+      Effect.gen(function* () {
+        const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const create = folders
+          .createNamedProject({ name: "Pinball Stats", useProjectsFolder: true })
+          .pipe(Effect.provideService(HostProcess.HomeDirectory, baseDir));
+
+        yield* settings.updateSettings({ addProjectBaseDirectory: "~/code/" });
+        const missing = yield* Effect.flip(create);
+        assert.include(missing.message, path.join(baseDir, "code"));
+        assert.isFalse(yield* fileSystem.exists(path.join(baseDir, "code")));
+
+        yield* fileSystem.makeDirectory(path.join(baseDir, "code"));
+        const created = yield* create;
+        assert.equal(created.workspaceRoot, path.join(baseDir, "code", "pinball-stats"));
+
+        // Older clients preview T3's own folder, so theirs still goes there.
+        const legacy = yield* folders.createNamedProject({ name: "Pinball Stats" });
+        assert.equal(legacy.workspaceRoot, path.join(folders.namedProjectsRoot, "pinball-stats"));
       }),
     ),
   ),

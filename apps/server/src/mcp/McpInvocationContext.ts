@@ -28,6 +28,7 @@ const ALL_MCP_CAPABILITIES = [
   "issues",
   "background-wait",
   "code-mode",
+  "captain",
 ] as const;
 export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];
 
@@ -94,6 +95,8 @@ export const SENDER_THREAD_HEADER = "t3-sender-thread";
 
 /** A header because older peers reject unknown tool arguments. */
 export const QUESTION_CURSOR_HEADER = "t3-question-cursor";
+/** On a linked captain's stop: the takeover it stops under. A thread under another is left alone. */
+export const CAPTAIN_CLAIM_HEADER = "t3-captain-claim";
 
 /**
  * `T3-Link-Label: <URI-encoded name>`: a linked environment's current name. The
@@ -173,6 +176,8 @@ export interface McpInvocationScope {
   /** HTTP requests can defer work until the server finishes writing the reply. */
   readonly afterResponseSent?: (work: Effect.Effect<void>) => Effect.Effect<void>;
   readonly questionCursor?: string | undefined;
+  /** See `CAPTAIN_CLAIM_HEADER`. */
+  readonly captainClaimId?: string | undefined;
   readonly environmentId: EnvironmentId;
   readonly capabilities: ReadonlySet<McpCapability>;
   readonly issuedAt: number;
@@ -269,6 +274,13 @@ export const listedWithCodeMode = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.thread !== undefined && scope.capabilities.has("code-mode");
+};
+
+/** `McpSchema.EnabledWhen` for the one way a captain speaks to the user. */
+export const captainsOnly = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope === undefined || scope.capabilities.has("captain");
 };
 
 /** `McpSchema.EnabledWhen` for tools only a client outside a thread drives, such as the CLI. */

@@ -311,6 +311,13 @@ it.effect("queues provider and resource cleanup and preserves an earlier deletio
     assert.deepEqual(
       plan.effects.map((effect) => effect.request),
       [
+        // The stopped session still owns a native thread, which may run background work.
+        {
+          type: "provider-session.detach",
+          providerSessionId: ProviderSessionId.make("session:delete-plan:stopped"),
+          detail: "Thread deleted.",
+          revokeMcpCredential: true,
+        },
         {
           type: "provider-session.detach",
           providerSessionId: ProviderSessionId.make("session:delete-plan:running"),

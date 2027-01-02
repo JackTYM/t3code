@@ -3,6 +3,7 @@ import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts/keybindings";
+import { hiddenSettingsTitle } from "@t3tools/client-runtime/hidden-settings";
 import { PHONE_ALERT_HOLD_TITLE } from "@t3tools/client-runtime/phone-alert-hold";
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -81,6 +82,8 @@ export interface SettingsSearchItem {
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly deleteOldToolCallsOnly?: boolean;
   readonly phoneAlertHoldOnly?: boolean;
+  /** Listed only while the hidden Labs section shows. */
+  readonly hiddenOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
   readonly codeModeOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
@@ -101,6 +104,7 @@ export interface SettingsSearchAvailability {
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasDeleteOldToolCallsEnvironment?: boolean;
   readonly hasPhoneAlertHoldEnvironment?: boolean;
+  readonly hiddenSettingsVisible?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
   readonly hasCodeModeEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
@@ -586,6 +590,16 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "captains",
+    title: msg("T3 Captains"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+    hiddenOnly: true,
+    searchTerms: [
+      msg("beta captain coordinator orchestrator manager agents delegate threads message user"),
+    ],
+  },
+  {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
     to: "/settings/general",
@@ -610,6 +624,7 @@ const SETTINGS_ROWS = [
     id: "fold-background-updates",
     title: msg("Fold background updates"),
     to: "/settings/labs",
+    hiddenOnly: true,
     searchTerms: [msg("beta collapse hide subagent review pull request watch status replies chat")],
   },
 
@@ -787,7 +802,7 @@ const SETTINGS_ROWS = [
     id: "speech-post-processing-model",
     title: msg("Cleanup model"),
     to: "/settings/voice",
-    scope: "environment",
+    scope: "environment-defaults",
     searchTerms: [msg("speech voice transcript cleanup provider model post-processing")],
   },
   {
@@ -1150,18 +1165,10 @@ const SETTINGS_ROWS = [
   },
   {
     id: "add-project-starts-in",
-    title: msg("Add project starts in"),
+    title: msg("Projects folder"),
     to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [msg("base directory folder browser path home")],
-  },
-  {
-    id: "new-projects-location",
-    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-    title: "New projects location",
-    to: "/settings/threads",
-    scope: "environment-defaults",
-    searchTerms: ["new project folder directory path create where"],
   },
   {
     id: "ghq-clone-layout",
@@ -2075,7 +2082,10 @@ const SETTINGS_SUBSECTIONS = {
       "delete-old-tool-calls",
     ],
   },
-  "really-early": { title: msg("REALLY EARLY BE WARNED"), rows: ["fold-background-updates"] },
+  "hidden-settings": {
+    title: hiddenSettingsTitle,
+    rows: ["captains", "fold-background-updates"],
+  },
   about: {
     title: msg("App"),
     rows: ["app-version", "update-track", "cli-command", "mobile-app", "welcome-page"],
@@ -2268,6 +2278,7 @@ export function filterAvailableSettingsSearchItems(
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.deleteOldToolCallsOnly || availability.hasDeleteOldToolCallsEnvironment === true) &&
       (!item.phoneAlertHoldOnly || availability.hasPhoneAlertHoldEnvironment === true) &&
+      (!item.hiddenOnly || availability.hiddenSettingsVisible === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.codeModeOnly || availability.hasCodeModeEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&

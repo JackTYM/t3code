@@ -657,10 +657,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`New worktrees start from remote`]
       : []),
     ...(settings.addProjectBaseDirectory !== DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory
-      ? [gt`Add project base directory`]
-      : []),
-    ...(settings.newProjectsDirectory !== DEFAULT_UNIFIED_SETTINGS.newProjectsDirectory
-      ? ["New projects location"]
+      ? [gt`Projects folder`]
       : []),
     ...(settings.ghqCloneLayout !== DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout
       ? [gt`Clone into host folders`]
@@ -796,7 +793,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       defaultThreadEnvMode: DEFAULT_UNIFIED_SETTINGS.defaultThreadEnvMode,
       newWorktreesStartFromOrigin: DEFAULT_UNIFIED_SETTINGS.newWorktreesStartFromOrigin,
       addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
-      newProjectsDirectory: DEFAULT_UNIFIED_SETTINGS.newProjectsDirectory,
       ghqCloneLayout: DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout,
       confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
       confirmTerminalClose: DEFAULT_UNIFIED_SETTINGS.confirmTerminalClose,
@@ -2220,10 +2216,6 @@ export function ThreadsSettingsPanel() {
     textGenerationModelInstanceEntries,
   );
   const mixedAddProjectBaseDirectory = useScopedSettingsMixed(["addProjectBaseDirectory"]);
-  const mixedNewProjectsDirectory = useScopedSettingsMixed(["newProjectsDirectory"]);
-  const supportsNewProjectsDirectory = connectedEnvironments.every(
-    (candidate) => candidate.serverConfig?.environment.capabilities.newProjectsDirectory === true,
-  );
   const mixedTextGenerationModel = useScopedSettingsMixed(["textGenerationModelSelection"]);
 
   return (
@@ -2233,12 +2225,12 @@ export function ThreadsSettingsPanel() {
           serverScoped
           settingKeys={["addProjectBaseDirectory"]}
           {...setting("add-project-starts-in")}
-          description={gt`Leave empty to use "~/" when the Add Project browser opens.`}
+          description={gt`New projects and clones go in this folder, and Add project opens it. Choose a folder that exists.`}
           resetAction={
             settings.addProjectBaseDirectory !==
             DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory ? (
               <SettingResetButton
-                ariaLabel={gt`Reset add project base directory to default`}
+                ariaLabel={gt`Reset projects folder to default`}
                 onClick={() =>
                   updateSettings({
                     addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
@@ -2255,47 +2247,12 @@ export function ThreadsSettingsPanel() {
               value={mixedAddProjectBaseDirectory ? "" : settings.addProjectBaseDirectory}
               onCommit={(next) => updateSettings({ addProjectBaseDirectory: next })}
               normalizeDraft={resolvePastedPath}
-              placeholder={mixedAddProjectBaseDirectory ? gt`Mixed` : "~/"}
+              placeholder={mixedAddProjectBaseDirectory ? gt`Mixed` : gt`Default`}
               spellCheck={false}
-              aria-label={gt`Add project base directory`}
+              aria-label={gt`Projects folder`}
             />
           }
         />
-        {supportsNewProjectsDirectory ? (
-          <SettingsRow
-            serverScoped
-            settingKeys={["newProjectsDirectory"]}
-            {...setting("new-projects-location")}
-            // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-            description="Folder where New project creates its folder, such as ~/Documents/Coding. It must be an absolute path. Existing projects stay where they are. Leave empty to use the T3 home folder."
-            resetAction={
-              settings.newProjectsDirectory !== DEFAULT_UNIFIED_SETTINGS.newProjectsDirectory ? (
-                <SettingResetButton
-                  // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-                  ariaLabel="Reset new projects location to default"
-                  onClick={() =>
-                    updateSettings({
-                      newProjectsDirectory: DEFAULT_UNIFIED_SETTINGS.newProjectsDirectory,
-                    })
-                  }
-                />
-              ) : null
-            }
-            control={
-              <DraftInput
-                size="sm"
-                className="w-full sm:w-72"
-                value={mixedNewProjectsDirectory ? "" : settings.newProjectsDirectory}
-                onCommit={(next) => updateSettings({ newProjectsDirectory: next })}
-                // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-                placeholder={mixedNewProjectsDirectory ? "Mixed" : "Default"}
-                spellCheck={false}
-                // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only copy, not localized
-                aria-label="New projects location"
-              />
-            }
-          />
-        ) : null}
         <SettingsRow
           serverScoped
           settingKeys={["ghqCloneLayout"]}
